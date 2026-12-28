@@ -27,7 +27,8 @@ along with this library; if not, write to the Free Software Foundation, Inc.,
 #include <GroupsockHelper.hh>   // gettimeofday()
 #endif
 
-#define NEW_DURATION_WEIGHT 0.5
+#define DURATION_DEFAULT 0.00005 //50us
+#define NEW_DURATION_WEIGHT 0.20 // 20%
 // How much weight to give to the latest duration measurement (must be <= 1)
 #define TIME_ADJUSTMENT_FACTOR 0.8
 // A factor by which to adjust the duration estimate to ensure that the overall
@@ -36,6 +37,8 @@ along with this library; if not, write to the Free Software Foundation, Inc.,
 // (must be <= 1)
 #define MAX_PLAYOUT_BUFFER_DURATION 0.1 // (seconds)
 #define PCR_PERIOD_VARIATION_RATIO 0.5
+//#define DEBUG_PCR
+#define CLOCK_DRIFT_OFFSET 0.1 //slightly forward
 
 extern void LogDebug(const char* fmt, ...);
 
@@ -68,6 +71,9 @@ TsMPEG2TransportStreamFramer::TsMPEG2TransportStreamFramer(UsageEnvironment& env
 	fTSPacketCount(0), fTSPacketDurationEstimate(0.0), fTSPCRCount(0), fTSPacketNullTime(0)
 {
 	fPIDStatusTable = HashTable::create(ONE_WORD_HASH_KEYS);
+	fTSPacketDurationDefault = DURATION_DEFAULT;
+	fTSClockDriftLast = 0.0;
+	fTSClockDriftCounter = 0;
 }
 
 TsMPEG2TransportStreamFramer::~TsMPEG2TransportStreamFramer()
@@ -87,11 +93,15 @@ void TsMPEG2TransportStreamFramer::clearPIDStatusTable()
 
 void TsMPEG2TransportStreamFramer::doGetNextFrame()
 {
+	//LogDebug("TsMPEG2TransportStreamFramer::doGetNextFrame() Begin...");
+
 	// Read directly from our input source into our client's buffer:
 	fFrameSize = 0;
 	fInputSource->getNextFrame(fTo, fMaxSize,
 		afterGettingFrame, this,
 		FramedSource::handleClosure, this);
+
+	//LogDebug("TsMPEG2TransportStreamFramer::doGetNextFrame() End: fFrameSize=%u", fFrameSize);
 }
 
 void TsMPEG2TransportStreamFramer::doStopGettingFrames()
@@ -131,11 +141,29 @@ void TsMPEG2TransportStreamFramer::afterGettingFrame1(unsigned frameSize,
 		//need to handle a mid buffer
 	}
 	// Make sure the data begins with a sync byte:
-	unsigned syncBytePosition;
+	unsigned syncBytePosition, syncBytePositionAhead, syncBytesToCheck;
 	for (syncBytePosition = 0; syncBytePosition < fFrameSize; ++syncBytePosition)
 	{
-		if (fTo[syncBytePosition] == TRANSPORT_SYNC_BYTE) break;
+		if (fTo[syncBytePosition] == TRANSPORT_SYNC_BYTE)
+		{
+			//Check sync bytes more ahead.
+			//If we don't do this, there is a high chance to send bad TS packets
+			syncBytesToCheck = 3;// 3 should be enough
+			syncBytePositionAhead = syncBytePosition + TRANSPORT_PACKET_SIZE;
+			while (syncBytePositionAhead < fFrameSize && syncBytesToCheck--)
+			{
+				if (fTo[syncBytePositionAhead] != TRANSPORT_SYNC_BYTE)
+					goto next_byte;
+
+				//Next packet
+				syncBytePositionAhead += TRANSPORT_PACKET_SIZE;
+			}
+			break; //OK
+		}
+	next_byte:
+		continue;
 	}
+
 	if (syncBytePosition == fFrameSize)
 	{
 		envir() << "No Transport Stream sync byte in data.";
@@ -144,6 +172,8 @@ void TsMPEG2TransportStreamFramer::afterGettingFrame1(unsigned frameSize,
 	}
 	else if (syncBytePosition > 0)
 	{
+		LogDebug("TsMPEG2TransportStreamFramer::afterGettingFrame1() TS syncing by discarding %u bytes.", syncBytePosition);
+
 		// There's a sync byte, but not at the start of the data.  Move the good data
 		// to the start of the buffer, then read more to fill it up again:
 		memmove(fTo, &fTo[syncBytePosition], frameSize - syncBytePosition);
@@ -158,16 +188,21 @@ void TsMPEG2TransportStreamFramer::afterGettingFrame1(unsigned frameSize,
 		unsigned badPacket = 0;
 		for (badPacket = 0;badPacket < numTSPackets;badPacket++)
 		{
-			if (fTo[badPacket * TRANSPORT_PACKET_SIZE] != TRANSPORT_SYNC_BYTE && badPacket * TRANSPORT_PACKET_SIZE < frameSize) break;
+			if (fTo[badPacket * TRANSPORT_PACKET_SIZE] != TRANSPORT_SYNC_BYTE && badPacket * TRANSPORT_PACKET_SIZE < frameSize)
+				break;
 		}
 		//we know it's the previous one...
 		if (badPacket != 0)
 		{
 			for (syncBytePosition = 1; syncBytePosition < TRANSPORT_PACKET_SIZE; ++syncBytePosition)
 			{
-				if (fTo[badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition] == TRANSPORT_SYNC_BYTE) break;
+				if (fTo[badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition] == TRANSPORT_SYNC_BYTE)
+					break;
 			}
-			memmove(&fTo[(badPacket - 1) * TRANSPORT_PACKET_SIZE], &fTo[badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition], frameSize - (badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition));
+
+			memmove(&fTo[(badPacket - 1) * TRANSPORT_PACKET_SIZE], &fTo[badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition],
+				frameSize - (badPacket * TRANSPORT_PACKET_SIZE - syncBytePosition));
+
 			fFrameSize -= TRANSPORT_PACKET_SIZE - syncBytePosition - dataGoingToBeLost;
 			fInputSource->getNextFrame(&fTo[fFrameSize], syncBytePosition,
 				afterGettingFrame, this,
@@ -179,6 +214,11 @@ void TsMPEG2TransportStreamFramer::afterGettingFrame1(unsigned frameSize,
 
 	fPresentationTime = presentationTime;
 
+	//If last frame duration was set to large value(sleep); reset back to default
+	//If the duration is below default value, then keep it
+	if (fTSPacketDurationEstimate > fTSPacketDurationDefault)
+		fTSPacketDurationEstimate = fTSPacketDurationDefault;
+
 	// Scan through the TS packets that we read, and update our estimate of
 	// the duration of each packet:
 	struct timeval tvNow;
@@ -189,8 +229,15 @@ void TsMPEG2TransportStreamFramer::afterGettingFrame1(unsigned frameSize,
 		updateTSPacketDurationEstimate(&fTo[i * TRANSPORT_PACKET_SIZE], timeNow);
 	}
 
-	fDurationInMicroseconds
-		= numTSPackets * (unsigned)(fTSPacketDurationEstimate * 1000000);
+	//if we need to sleep for some time, use directly calculated value; it will be reset back to DURATION_DEFAULT in next subsequent frame
+	if (fTSPacketDurationEstimate > fTSPacketDurationDefault)
+		fDurationInMicroseconds = fTSPacketDurationEstimate * 1000000;
+	else //otherwise calculate duration by multiplying nr of packets
+		fDurationInMicroseconds = numTSPackets * (unsigned)(fTSPacketDurationEstimate * 1000000);
+
+#ifdef __DEBUG
+	LogDebug("TsMPEG2TransportStreamFramer::afterGettingFrame1() dur=%u, packets=%u, durEst=%f", fDurationInMicroseconds, numTSPackets, fTSPacketDurationEstimate);
+#endif
 
 	// Complete the delivery to our client:
 	afterGetting(this);
@@ -206,9 +253,9 @@ void TsMPEG2TransportStreamFramer::updateTSPacketDurationEstimate(unsigned char*
 	}
 
 	// Get the pid
-	unsigned pid = ((pkt[1] & 0x1F) << 8) | pkt[2];
+	unsigned int pid = ((pkt[1] & 0x1F) << 8) | pkt[2];
 
-	if ((pid & 0x1FFF) == 0x1FFF) //NULL TS packet PID
+	if (pid == 0x1FFF) //NULL TS packet PID
 	{
 		if (pkt[3] == NULL_TS_CONTINUITY_BYTE) //CTSBuffer::GetNullTsBuffer() has inserted it
 		{
@@ -222,24 +269,25 @@ void TsMPEG2TransportStreamFramer::updateTSPacketDurationEstimate(unsigned char*
 
 	// If this packet doesn't contain a PCR, then we're not interested in it:
 	u_int8_t const adaptation_field_control = (pkt[3] & 0x30) >> 4;
-	if (adaptation_field_control != 2 && adaptation_field_control != 3) return;
-	// there's no adaptation_field
+	if (adaptation_field_control != 2 && adaptation_field_control != 3)
+		return;	// there's no adaptation_field
 
 	u_int8_t const adaptation_field_length = pkt[4];
-	if (adaptation_field_length < 7) return;
+	if (adaptation_field_length < 7)
+		return;	// we need at least 7 bytes
 
-	u_int8_t discontinuity_indicator = pkt[5] & 0x80;
 	u_int8_t const pcrFlag = pkt[5] & 0x10;
-	if (pcrFlag == 0) return; // no PCR
+	if (pcrFlag == 0)
+		return; // no PCR
 
-	// There's a PCR.  Get it, and the PID:
+	// There's a PCR.  Get it:
 	++fTSPCRCount;
 	u_int32_t pcrBaseHigh = (pkt[6] << 24) | (pkt[7] << 16) | (pkt[8] << 8) | pkt[9];
 	double clock = pcrBaseHigh / 45000.0;
-	if ((pkt[10] & 0x80) != 0) clock += 1 / 90000.0; // add in low-bit (if set)
+	if ((pkt[10] & 0x80) != 0)
+		clock += 1 / 90000.0; // add in low-bit (if set)
 	unsigned short pcrExt = ((pkt[10] & 0x01) << 8) | pkt[11];
 	clock += pcrExt / 27000000.0;
-
 
 	// Check whether we already have a record of a PCR for this PID:
 	TsPIDStatus* pidStatus = (TsPIDStatus*)(fPIDStatusTable->Lookup((char*)pid));
@@ -257,7 +305,7 @@ void TsMPEG2TransportStreamFramer::updateTSPacketDurationEstimate(unsigned char*
 	{
 		// We've seen this PID's PCR before; update our per-packet duration estimate:
 		double clockDiff = clock - pidStatus->lastClock;
-		double durationPerPacket = clockDiff / (fTSPacketCount - pidStatus->lastPacketNum);
+		double durationPerPacket = clockDiff / (fTSPacketCount - pidStatus->lastPacketNum); //average packet dur of packets from last PCR
 
 		//Contiguous NULL TS packet duration
 		double durNullPackets = ((double)fTSPacketNullTime) / 1000.0;
@@ -265,53 +313,74 @@ void TsMPEG2TransportStreamFramer::updateTSPacketDurationEstimate(unsigned char*
 
 		pidStatus->firstRealTime += durNullPackets; //Adjust to compensate for NULL packet insertion
 
-		 //Detect PCR rollover or large forward jumps in PCR (maximum normal clockDiff is approx. +100ms) or too many NULL packets in a block
+		u_int8_t discontinuity_indicator = pkt[5] & 0x80;
+
+		//Detect PCR rollover or large forward jumps in PCR (maximum normal clockDiff is approx. +100ms) or too many NULL packets in a block
 		if ((clockDiff < 0.0) || (clockDiff > 0.25) || (durNullPackets > 0.25) || (discontinuity_indicator > 0))
 		{
 			discontinuity_indicator |= 0x01; // force a reset of the stored clock and real-time values
 			LogDebug("TsMp2TSFramer - PCR jump: %f s, NULL dur: : %f s, packet count %d", (float)clockDiff, (float)durNullPackets, fTSPacketCount);
 		}
-		else
-		{
-			// Hack (suggested by "Romain"): Don't update our estimate if this PCR appeared unusually quickly.
-			// (This can produce more accurate estimates for wildly VBR streams.)
-			double meanPCRPeriod = 0.0;
-			if (fTSPCRCount > 0)
-			{
-				meanPCRPeriod = (double)fTSPacketCount / fTSPCRCount;
-				if (fTSPacketCount - pidStatus->lastPacketNum < meanPCRPeriod * PCR_PERIOD_VARIATION_RATIO) return;
-			}
-		}
 
 		if (fTSPacketDurationEstimate == 0.0)
-		{ // we've just started
+		{
+			// we've just started
 			fTSPacketDurationEstimate = durationPerPacket;
 			if (durationPerPacket > 0.0)
-			{
 				LogDebug("TsMp2TSFramer - Average bitrate at start: %f kbit/s calculated over %d TS packets", (float)((TRANSPORT_PACKET_SIZE * 8) / (durationPerPacket * 1000.0)), (fTSPacketCount - pidStatus->lastPacketNum));
-			}
 		}
 		else if (discontinuity_indicator == 0 && durationPerPacket >= 0.0)
 		{
-			fTSPacketDurationEstimate
-				= durationPerPacket * NEW_DURATION_WEIGHT
-				+ fTSPacketDurationEstimate * (1 - NEW_DURATION_WEIGHT);
+			//Init packet duration to default value.
+			//This value is fast - to send frames (between two PCRs) quickly. If we're too fast, we will setup 'sleep duration' for one frame.
+			fTSPacketDurationEstimate = fTSPacketDurationDefault;
 
 			// Also adjust the duration estimate to try to ensure that the transmission
 			// rate matches the playout rate:
-			double transmitDuration = timeNow - pidStatus->firstRealTime;
-			double playoutDuration = clock - pidStatus->firstClock;
+			double dTransmitDuration = timeNow - pidStatus->firstRealTime;
+			double dPlayoutDuration = clock - pidStatus->firstClock;
 
-			if (transmitDuration > 0.0 && playoutDuration > 0.0)
+			if (dTransmitDuration > 0.0 && dPlayoutDuration > 0.0)
 			{
-				if (transmitDuration > playoutDuration)
+				//Calculate clock drift between PCR and RealTime
+				double dDrift = dPlayoutDuration - dTransmitDuration;
+
+				//Use CLOCK_DRIFT_OFFSET to keep sending packets slightly ahead
+
+				if (dDrift > (0.020 + CLOCK_DRIFT_OFFSET)) //fast
+					fTSPacketDurationEstimate = dDrift - 0.005 - CLOCK_DRIFT_OFFSET; //setup duration for one frame - it will be reset back to DURATION_DEFAULT in next subsequent frame
+				else if (dDrift < -0.025) // slow
 				{
-					fTSPacketDurationEstimate *= TIME_ADJUSTMENT_FACTOR; // reduce estimate
+					double dFactor = 1.0 - (dDrift * -3.0);
+					if (dFactor < 0.25)
+						dFactor = 0.25; //keep at least 25%
+
+					//Reduce the duration by calculated factor from clock drift
+					fTSPacketDurationEstimate *= dFactor;
+
+					//If we'are constantly slow, then slightly reduce default duration
+					if (fTSClockDriftLast < -0.025)
+					{
+						if (++fTSClockDriftCounter == 5) //5 consecutive negative clock drift events; reduce packet default duration
+						{
+							fTSClockDriftCounter = 0;
+
+							if (fTSPacketDurationDefault >= 0.00002) //keep at least 10us
+							{
+								fTSPacketDurationDefault -= 0.00001; //reduce default duration by 10us
+
+								LogDebug("TsMp2TSFramer - Default packet duration reduced to: %f", fTSPacketDurationDefault);
+
+								if (fTSPacketDurationEstimate > fTSPacketDurationDefault)
+									fTSPacketDurationEstimate = fTSPacketDurationDefault;
+							}
+						}
+					}
+					else
+						fTSClockDriftCounter = 0;
 				}
-				else if (transmitDuration + MAX_PLAYOUT_BUFFER_DURATION < playoutDuration)
-				{
-					fTSPacketDurationEstimate /= TIME_ADJUSTMENT_FACTOR; // increase estimate
-				}
+
+				fTSClockDriftLast = dDrift; //remember clock drift for next PCR/RT check
 			}
 		}
 		else
@@ -320,9 +389,20 @@ void TsMPEG2TransportStreamFramer::updateTSPacketDurationEstimate(unsigned char*
 			// but reset our PCR and real-time values to compensate:
 			pidStatus->firstClock = clock;
 			pidStatus->firstRealTime = timeNow;
+
+			fTSPacketDurationEstimate = fTSPacketDurationDefault;
+			fTSClockDriftCounter = 0;
 		}
 #ifdef DEBUG_PCR
-		fprintf(stderr, "PID 0x%x, PCR 0x%08x+%d:%03x == %f @ %f (diffs %f @ %f), pkt #%lu, discon %d => this duration %f, new estimate %f, mean PCR period=%f\n", pid, pcrBaseHigh, pkt[10] >> 7, pcrExt, clock, timeNow, clock - pidStatus->firstClock, timeNow - pidStatus->firstRealTime, fTSPacketCount, discontinuity_indicator != 0, durationPerPacket, fTSPacketDurationEstimate, meanPCRPeriod);
+		fprintf(stderr, "PID 0x%x, PCR 0x%08x+%d:%03x == %f @ %f (diffs %f @ %f), pkt #%lu, discon %d => this duration %f, new estimate %f\n",
+			pid, pcrBaseHigh, pkt[10] >> 7, pcrExt, clock, timeNow, clock - pidStatus->firstClock, timeNow - pidStatus->firstRealTime, fTSPacketCount, discontinuity_indicator != 0, durationPerPacket, fTSPacketDurationEstimate);
+#endif
+
+#ifdef _DEBUG
+		LogDebug("PID 0x%x, PCR 0x%08x+%d:%03x == %f @ %f (diffs %f @ %f @ %f), pkt #%lu, discon %d => this duration %f, new estimate %f",
+			pid, pcrBaseHigh, pkt[10] >> 7, pcrExt, clock, timeNow, clock - pidStatus->firstClock, timeNow - pidStatus->firstRealTime,
+			(clock - pidStatus->firstClock) - (timeNow - pidStatus->firstRealTime),
+			fTSPacketCount, discontinuity_indicator != 0, durationPerPacket, fTSPacketDurationEstimate);
 #endif
 	}
 

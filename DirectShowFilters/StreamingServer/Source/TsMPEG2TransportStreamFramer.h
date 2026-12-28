@@ -74,6 +74,9 @@ private:
 private:
 	unsigned long fTSPacketCount;
 	double fTSPacketDurationEstimate;
+	double fTSPacketDurationDefault;
+	unsigned long fTSClockDriftCounter;
+	double fTSClockDriftLast;
 	HashTable* fPIDStatusTable;
 	unsigned long fTSPCRCount;
 	DWORD fTSPacketNullTime;
