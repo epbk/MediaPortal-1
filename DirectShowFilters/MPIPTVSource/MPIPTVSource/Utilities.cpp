@@ -21,7 +21,7 @@
 #include "StdAfx.h"
 
 #include "Utilities.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 #include "ProtocolInterface.h"
 
 #include <tchar.h>
@@ -160,7 +160,7 @@ CParameterCollection *GetConfiguration(CLogger *logger, const TCHAR *moduleName,
   return collection;
 }
 
-MPIPTVSOURCE_API unsigned int FillBufferStandard(CLogger *logger, const TCHAR *protocolName, const TCHAR *functionName, HANDLE lockMutex, LinearBuffer *buffer, IMediaSample *pSamp, char *pData, long cbData)
+MPIPTVSOURCE_API unsigned int FillBufferStandard(CLogger *logger, const TCHAR *protocolName, const TCHAR *functionName, HANDLE lockMutex, RingBuffer *buffer, IMediaSample *pSamp, char *pData, long cbData)
 {
   unsigned int lengthOfPostableData = 0;
 
@@ -179,19 +179,7 @@ MPIPTVSOURCE_API unsigned int FillBufferStandard(CLogger *logger, const TCHAR *p
     logger->Log(LOGGER_DATA, _T("%s: %s: posted data: %u"), protocolName, functionName, postedData);
 
     // remove data from buffer
-    if (buffer->GetBufferFreeSpace() <= (buffer->GetBufferSize() / 2))
-    {
-      logger->Log(LOGGER_DATA, _T("%s: %s: after copy move remaining data"), protocolName, functionName);
-
-      // if free space is lower than half of buffer
-      // remove data from buffer and move remaining data
-      buffer->RemoveFromBufferAndMove(postedData);
-    }
-    else
-    {
-      // only remove from buffer
-      buffer->RemoveFromBuffer(postedData);
-    }
+    buffer->RemoveFromBuffer(postedData);
 
     pSamp->SetActualDataLength(postedData);
   }

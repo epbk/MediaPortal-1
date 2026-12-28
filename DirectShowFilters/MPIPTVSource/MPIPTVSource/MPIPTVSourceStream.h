@@ -23,7 +23,7 @@
 #ifndef __MPIPTVSOURCESTREAM_DEFINED
 #define __MPIPTVSOURCESTREAM_DEFINED
 
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 #include "Logger.h"
 #include "ProtocolInterface.h"
 #include "ParameterCollection.h"

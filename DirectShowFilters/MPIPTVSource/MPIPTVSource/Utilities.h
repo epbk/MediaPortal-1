@@ -26,7 +26,7 @@
 #include "MPIPTVSourceExports.h"
 #include "ParameterCollection.h"
 #include "Logger.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 
 #include <streams.h>
 
@@ -58,6 +58,6 @@ MPIPTVSOURCE_API CParameterCollection *GetConfiguration(CLogger *logger, const T
 // @param pData :
 // @param cbData :
 // @return: count of bytes written to media sample
-MPIPTVSOURCE_API unsigned int FillBufferStandard(CLogger *logger, const TCHAR *protocolName, const TCHAR *functionName, HANDLE lockMutex, LinearBuffer *buffer, IMediaSample *pSamp, char *pData, long cbData);
+MPIPTVSOURCE_API unsigned int FillBufferStandard(CLogger *logger, const TCHAR *protocolName, const TCHAR *functionName, HANDLE lockMutex, RingBuffer *buffer, IMediaSample *pSamp, char *pData, long cbData);
 
 #endif

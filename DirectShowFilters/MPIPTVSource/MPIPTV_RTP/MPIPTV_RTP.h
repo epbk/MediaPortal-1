@@ -25,7 +25,7 @@
 
 #include "Logger.h"
 #include "ProtocolInterface.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 #include "MPIPTV_UDP.h"
 #include "RtpSource.h"
 

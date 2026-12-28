@@ -549,7 +549,7 @@ TCHAR* GetLine(char *source)
 // 
 // necessary space needed for data is created in this method
 // this space after using have to be removed
-bool GetChunkData(LinearBuffer *buffer, char **data, unsigned int *length, unsigned int *chunkLength)
+bool GetChunkData(RingBuffer *buffer, char **data, unsigned int *length, unsigned int *chunkLength)
 {
   bool result = false;
   unsigned int firstEndLinePosition = buffer->GetFirstPosition(0, '\n');
@@ -788,7 +788,7 @@ void CMPIPTV_HTTP::ReceiveData(bool *shouldExit)
                 {
                   // remove from chunk buffer
                   WaitForSingleObject(this->lockMutex, INFINITE);
-                  this->chunkedBuffer.RemoveFromBufferAndMove(chunkLength);
+                  this->chunkedBuffer.RemoveFromBuffer(chunkLength);
                   this->buffer.AddToBuffer(chunkData, chunkDataLength);
                   this->GetSafeBufferSizes(this->lockMutex, &freeSpace, &occupiedSpace, &bufferSize);
                   ReleaseMutex(this->lockMutex);
@@ -841,40 +841,11 @@ unsigned int CMPIPTV_HTTP::FillBuffer(IMediaSample *pSamp, char *pData, long cbD
   WaitForSingleObject(lockMutex, INFINITE);
 
   unsigned int result = 0;
-  unsigned int length = this->buffer.GetBufferOccupiedSpace();
-
-  unsigned int start = 0;
-
-  if (length >= DVB_PACKET_SIZE)
+  
+  if (this->buffer.GetBufferOccupiedSpace() >= DVB_PACKET_SIZE)
   {
     // find start of MPEG TS packet and check few other packets if they are aligned
-
-    ALLOC_MEM_DEFINE_SET(temp, char, length, 0);
-    if (temp != NULL)
-    {
-      this->buffer.CopyFromBuffer(temp, length, 0, 0);
-
-      while (start < length)
-      {
-        unsigned int tempStart = start;
-        while (((tempStart + DVB_PACKET_SIZE) < length) && (temp[tempStart] == SYNC_BYTE))
-        {
-          tempStart += DVB_PACKET_SIZE;
-        }
-
-        if ((length - tempStart) <= DVB_PACKET_SIZE)
-        {
-          // if difference is less or equal to DVB_PACKET_SIZE (188 bytes)
-          // then we reached end of buffer and all packets were starting with SYNC_BYTE (0x47 byte)
-          break;
-        }
-
-        start++;
-      }
-
-      this->buffer.RemoveFromBuffer(start);
-    }
-    FREE_MEM(temp);
+    this->buffer.Seek(DVB_PACKET_SIZE, SYNC_BYTE, cbData);
 
     result = FillBufferStandard(&this->logger, PROTOCOL_IMPLEMENTATION_NAME, METHOD_FILL_BUFFER_NAME, this->lockMutex, &this->buffer, pSamp, pData, cbData);
   }
@@ -889,12 +860,12 @@ unsigned int CMPIPTV_HTTP::GetReceiveDataTimeout(void)
   return this->receiveDataTimeout;
 }
 
-LinearBuffer *CMPIPTV_HTTP::GetBuffer(void)
+RingBuffer *CMPIPTV_HTTP::GetBuffer(void)
 {
   return &this->buffer;
 }
 
-LinearBuffer *CMPIPTV_HTTP::GetChunkedBuffer(void)
+RingBuffer *CMPIPTV_HTTP::GetChunkedBuffer(void)
 {
   return &this->chunkedBuffer;
 }

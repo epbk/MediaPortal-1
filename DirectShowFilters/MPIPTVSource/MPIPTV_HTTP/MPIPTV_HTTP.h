@@ -26,7 +26,7 @@
 #include "MPIPTV_HTTP_Exports.h"
 #include "Logger.h"
 #include "ProtocolInterface.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 
 #include <WinSock2.h>
 
@@ -79,10 +79,10 @@ public:
   unsigned int GetOpenConnectionMaximumAttempts(void);
   
   // gets internal receive buffer
-  LinearBuffer *GetBuffer(void);
+  RingBuffer *GetBuffer(void);
 
   // gets internal buffer for chunked encoding
-  LinearBuffer *GetChunkedBuffer(void);
+  RingBuffer *GetChunkedBuffer(void);
 
 protected:
   CLogger logger;
@@ -101,8 +101,8 @@ protected:
   HANDLE lockMutex;
 
   char *receiveBuffer;            // internal receive buffer - must be long enough to not lost data (especially for UDP)
-  LinearBuffer buffer;            // internal buffer which is used for storing data and sending to MediaPortal
-  LinearBuffer chunkedBuffer;     // internal receive buffer for chunked data
+  RingBuffer buffer;            // internal buffer which is used for storing data and sending to MediaPortal
+  RingBuffer chunkedBuffer;     // internal receive buffer for chunked data
 
   // holds various parameters supplied by TvService
   CParameterCollection *configurationParameters;

@@ -24,7 +24,7 @@
 #include "MPIPTV_FILE_Exports.h"
 #include "Logger.h"
 #include "ProtocolInterface.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 
 // we should get data in two seconds
 #define FILE_RECEIVE_DATA_TIMEOUT_DEFAULT                   2000
@@ -84,7 +84,7 @@ protected:
   HANDLE lockMutex;
 
   char *receiveBuffer;    // internal receive buffer - must be long enough to not lost data (especially for UDP)
-  LinearBuffer buffer;    // internal buffer which is used for storing data and sending to MediaPortal
+  RingBuffer buffer;    // internal buffer which is used for storing data and sending to MediaPortal
 
   // holds various parameters supplied by TvService
   CParameterCollection *configurationParameters;

@@ -26,7 +26,7 @@
 #include "MPIPTV_UDP_Exports.h"
 #include "Logger.h"
 #include "ProtocolInterface.h"
-#include "LinearBuffer.h"
+#include "RingBuffer.h"
 
 #include <WinSock2.h>
 #include <Ws2tcpip.h>
@@ -89,7 +89,7 @@ protected:
 
   unsigned int packetSize;         // size of one packet in buffer
   char *receiveBuffer;    // internal receive buffer - must be long enough to not lost data (especially for UDP)
-  LinearBuffer buffer;    // internal buffer which is used for storing data and sending to MediaPortal
+  RingBuffer buffer;    // internal buffer which is used for storing data and sending to MediaPortal
 
   // holds various parameters supplied by TvService
   CParameterCollection *configurationParameters;
