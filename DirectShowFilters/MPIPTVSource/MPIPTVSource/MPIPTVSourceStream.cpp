@@ -913,7 +913,7 @@ HRESULT CMPIPTVSourceStream::DoBufferProcessingLoop(void)
 
         if ((suppressData) && (this->runMethodExecuted != 0))
         {
-          if ((GetTickCount() - this->runMethodExecuted) >= conditionalAccessWaitingTimeout)
+          if ((GetTickCount64() - this->runMethodExecuted) >= conditionalAccessWaitingTimeout)
           {
             suppressData = false;
             this->logger.Log(LOGGER_INFO, METHOD_MESSAGE_FORMAT, MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, _T("stop suppressing data"));
@@ -1089,7 +1089,7 @@ HRESULT CMPIPTVSourceStream::Run(REFERENCE_TIME tStart)
     break;
   case STATUS_RECEIVING_DATA:
     result = RUN_NO_ERROR;
-    this->runMethodExecuted = GetTickCount();
+    this->runMethodExecuted = GetTickCount64();
     break;
   default:
     result = RUN_ERROR_UNEXPECTED;

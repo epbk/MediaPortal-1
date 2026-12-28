@@ -99,7 +99,7 @@ private:
   PIProtocol activeProtocol;
 
   // remember time when Run() method was finished
-  DWORD runMethodExecuted;
+  ULONGLONG runMethodExecuted;
 
   // parameters from configuration file
   CParameterCollection *configuration;
