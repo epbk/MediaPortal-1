@@ -30,6 +30,8 @@
 #include "MPIPTVSourceStream.h"
 #include "Logger.h"
 #include "IMPIPTVConnectInfo.h"
+#include "IMPIPTVStreamHandler.h"
+#include "IMPIPTVLoadStream.h"
 #include "ParameterCollection.h"
 
 #include <initguid.h>
@@ -40,7 +42,7 @@ DEFINE_GUID(CLSID_MPIPTVSource,
   0xd3dd4c59, 0xd3a7, 0x4b82, 0x97, 0x27, 0x7b, 0x92, 0x3, 0xeb, 0x67, 0xc0);
 
 // This class is exported from the MPIPTVSource.ax
-class CMPIPTVSource : public CSource, public IFileSourceFilter, public IMPIPTVConnectInfo
+class CMPIPTVSource : public CSource, public IFileSourceFilter, public IMPIPTVConnectInfo, public IMPIPTVLoadStream
 {
 
 private:
@@ -64,6 +66,9 @@ public:
 
   // IMPIPTVConnectInfo
   STDMETHODIMP SetConnectInfo(LPCOLESTR pszConnectInfo);
+  
+  // IMPIPTVLoadStream
+  STDMETHODIMP Load(LPCOLESTR pszFileName, const AM_MEDIA_TYPE* pmt, IMPIPTVStreamHandler* handler);
 };
 
 #endif

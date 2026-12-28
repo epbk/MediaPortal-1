@@ -25,6 +25,7 @@
 
 #include "MPIPTVSource.h"
 #include "Utilities.h"
+#include "IMPIPTVStreamHandler.h"
 
 #define MODULE_NAME                                               _T("MPIPTVSource")
 
@@ -88,6 +89,10 @@ STDMETHODIMP CMPIPTVSource::NonDelegatingQueryInterface(REFIID riid, void** ppv)
   {
     return GetInterface((IMPIPTVConnectInfo *)this, ppv);
   }
+  else if (riid == _uuidof(IMPIPTVLoadStream))
+  {
+      return GetInterface((IMPIPTVLoadStream*)this, ppv);
+  }
   else
   {
     return __super::NonDelegatingQueryInterface(riid, ppv);
@@ -96,43 +101,7 @@ STDMETHODIMP CMPIPTVSource::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 
 STDMETHODIMP CMPIPTVSource::Load(LPCOLESTR pszFileName, const AM_MEDIA_TYPE* pmt) 
 {
-#ifdef _MBCS
-  this->m_url = ConvertToMultiByteW(pszFileName);
-#else
-  this->m_url = ConvertToUnicodeW(pszFileName);
-#endif
-
-  if (this->m_url == NULL)
-  {
-    return E_FAIL;
-  }
-
-  // temporary section for specifying network interface
-  if (this->SetConnectInfo(pszFileName))
-  {
-    return E_FAIL;
-  }
-
-  if (this->m_parameters != NULL)
-  {
-    // we have set some parameters
-    // get url parameter
-    PCParameter urlParameter = this->m_parameters->GetParameter(URL_PARAMETER_NAME, true);
-    if (urlParameter != NULL)
-    {
-      // free current url
-      FREE_MEM(this->m_url);
-      // make duplicate of parameter url
-      this->m_url = Duplicate(urlParameter->GetValue());
-    }
-  }
-
-  if(!m_stream->Load(this->m_url, this->m_parameters))
-  {
-    return E_FAIL;
-  }
-
-  return S_OK;
+    return this->Load(pszFileName, pmt, NULL);
 }
 
 STDMETHODIMP CMPIPTVSource::GetCurFile(LPOLESTR* ppszFileName, AM_MEDIA_TYPE* pmt)
@@ -423,4 +392,46 @@ STDMETHODIMP CMPIPTVSource::SetConnectInfo(LPCOLESTR pszConnectInfo)
   logger.Log(LOGGER_INFO, (result == S_OK) ? METHOD_END_FORMAT : METHOD_END_FAIL_FORMAT, MODULE_NAME, METHOD_SET_CONNECT_INFO_NAME);
   
   return S_OK;
+}
+
+
+STDMETHODIMP CMPIPTVSource::Load(LPCOLESTR pszFileName, const AM_MEDIA_TYPE* pmt, IMPIPTVStreamHandler* handler)
+{
+#ifdef _MBCS
+	this->m_url = ConvertToMultiByteW(pszFileName);
+#else
+	this->m_url = ConvertToUnicodeW(pszFileName);
+#endif
+
+	if (this->m_url == NULL)
+	{
+		return E_FAIL;
+	}
+
+	// temporary section for specifying network interface
+	if (this->SetConnectInfo(pszFileName))
+	{
+		return E_FAIL;
+	}
+
+	if (this->m_parameters != NULL)
+	{
+		// we have set some parameters
+		// get url parameter
+		PCParameter urlParameter = this->m_parameters->GetParameter(URL_PARAMETER_NAME, true);
+		if (urlParameter != NULL)
+		{
+			// free current url
+			FREE_MEM(this->m_url);
+			// make duplicate of parameter url
+			this->m_url = Duplicate(urlParameter->GetValue());
+		}
+	}
+
+	if (!m_stream->Load(this->m_url, this->m_parameters, handler))
+	{
+		return E_FAIL;
+	}
+
+	return S_OK;
 }

@@ -67,11 +67,7 @@ CMPIPTVSourceStream::CMPIPTVSourceStream(HRESULT *phr, CSource *pFilter, CParame
   this->oldPid = PID_DEFAULT;
   this->oldSid = SID_DEFAULT;
 
-  this->keepPidValues = ALLOC_MEM_SET(this->keepPidValues, unsigned int, PID_COUNT, KEEP_PID_IN_STREAM);
-  if (this->keepPidValues == NULL)
-  {
-    this->logger.Log(LOGGER_WARNING, METHOD_MESSAGE_FORMAT, MODULE_NAME, METHOD_CONSTRUCTOR_NAME, _T("cannot allocate enough memory for keeped PID values, PID keeping disabled"));
-  }
+  this->keepPidValues =  NULL;
 
   this->protocolImplementations = NULL;
   this->dllTotal = 0;
@@ -1095,16 +1091,8 @@ HRESULT CMPIPTVSourceStream::Run(REFERENCE_TIME tStart)
   return result;
 }
 
-bool CMPIPTVSourceStream::Load(const TCHAR *url, const CParameterCollection *parameters)
+bool CMPIPTVSourceStream::Load(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* handler)
 {
-  if (this->keepPidValues != NULL)
-  {
-    for (unsigned int i = 0; i < PID_COUNT; i++)
-    {
-      this->keepPidValues[i] = KEEP_PID_IN_PMT | KEEP_PID_IN_STREAM;
-    }
-  }
-
   if (parameters != NULL)
   {
     this->newSid = ((CParameterCollection *)parameters)->GetValueLong(CONFIGURATION_SID_VALUE, true, UINT_MAX);
@@ -1117,7 +1105,12 @@ bool CMPIPTVSourceStream::Load(const TCHAR *url, const CParameterCollection *par
 
     if (((CParameterCollection *)parameters)->Contains(CONFIGURATION_KEEP_PID_VALUE, true))
     {
-      if (this->keepPidValues != NULL)
+      this->keepPidValues = ALLOC_MEM_SET(this->keepPidValues, unsigned int, PID_COUNT, KEEP_PID_IN_STREAM);
+      if (this->keepPidValues == NULL)
+      {
+        this->logger.Log(LOGGER_WARNING, METHOD_MESSAGE_FORMAT, MODULE_NAME, METHOD_CONSTRUCTOR_NAME, _T("cannot allocate enough memory for keeped PID values, PID keeping disabled"));
+      }
+      else
       {
         for (unsigned int i = 0; i < PID_COUNT; i++)
         {
@@ -1164,18 +1157,20 @@ bool CMPIPTVSourceStream::Load(const TCHAR *url, const CParameterCollection *par
   // those which return STATUS_OK supports protocol
   // set active protocol to first implementation
   bool retval = false;
+  ProtocolImplementation* prot;
   for(unsigned int i = 0; i < this->dllTotal; i++)
   {
-    if (protocolImplementations[i].pImplementation != NULL)
+    prot = &protocolImplementations[i];
+    if (prot->pImplementation != NULL)
     {
-      protocolImplementations[i].supported = (protocolImplementations[i].pImplementation->ParseUrl(url, parameters) == STATUS_OK);
-      if ((protocolImplementations[i].supported) && (!retval))
+      prot->supported = (prot->pImplementation->ParseUrl(url, parameters, handler) == STATUS_OK);
+      if (prot->supported && (!retval || _tcsncicmp(prot->protocol, _T("STRM"), 4) == 0))
       {
         // active protocol wasn't set yet
-        this->activeProtocol = protocolImplementations[i].pImplementation;
+        this->activeProtocol = prot->pImplementation;
       }
 
-      retval |= protocolImplementations[i].supported;
+      retval |= prot->supported;
     }
   }
 

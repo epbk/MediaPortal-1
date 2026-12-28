@@ -27,6 +27,7 @@
 #include "Logger.h"
 #include "ProtocolInterface.h"
 #include "RingBuffer.h"
+#include "MPIPTVSourceStream.h"
 
 #include <WinSock2.h>
 #include <Ws2tcpip.h>
@@ -65,7 +66,7 @@ public:
   TCHAR *GetProtocolName(void);
   int Initialize(HANDLE lockMutex, CParameterCollection *configuration);
   int ClearSession(void);
-  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters);
+  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd);
   int OpenConnection(void);
   int IsConnected(void);
   void CloseConnection(void);

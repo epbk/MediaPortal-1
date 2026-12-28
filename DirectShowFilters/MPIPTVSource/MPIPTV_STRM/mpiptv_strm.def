@@ -1,0 +1,5 @@
+LIBRARY     mpiptv_strm.dll
+
+EXPORTS
+			CreateProtocolInstance		PRIVATE
+			DestroyProtocolInstance		PRIVATE

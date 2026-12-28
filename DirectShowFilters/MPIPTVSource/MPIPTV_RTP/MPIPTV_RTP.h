@@ -28,6 +28,7 @@
 #include "RingBuffer.h"
 #include "MPIPTV_UDP.h"
 #include "RtpSource.h"
+#include "MPIPTVSourceStream.h"
 
 //number of wrong (= wrong header) packets after the rtp-stream is considered as raw udp instead of rtp
 #define RTP_MAX_FAILED_PACKETS_DEFAULT                      5
@@ -63,7 +64,7 @@ public:
   TCHAR *GetProtocolName(void);
   int Initialize(HANDLE lockMutex, CParameterCollection *configuration);
   int ClearSession(void);
-  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters);
+  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd);
   int OpenConnection(void);
   int IsConnected(void);
   void CloseConnection(void);

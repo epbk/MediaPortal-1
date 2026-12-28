@@ -177,7 +177,7 @@ int CMPIPTV_HTTP::ClearSession(void)
   return STATUS_OK;
 }
 
-int CMPIPTV_HTTP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters)
+int CMPIPTV_HTTP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd)
 {
   int result = STATUS_OK;
   this->logger.Log(LOGGER_INFO, METHOD_START_FORMAT, PROTOCOL_IMPLEMENTATION_NAME, METHOD_PARSE_URL_NAME);
@@ -706,7 +706,7 @@ void CMPIPTV_HTTP::ReceiveData(bool *shouldExit)
 
                   if (newUrl != NULL)
                   {
-                    if (this->ParseUrl(newUrl, parameters) == STATUS_OK)
+                    if (this->ParseUrl(newUrl, parameters, NULL) == STATUS_OK)
                     {
                       this->OpenConnection();
                     }

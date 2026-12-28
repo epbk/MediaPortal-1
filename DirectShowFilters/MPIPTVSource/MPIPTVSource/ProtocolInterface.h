@@ -27,6 +27,7 @@
 
 #include "MPIPTVSourceExports.h"
 #include "ParameterCollection.h"
+#include "IMPIPTVStreamHandler.h"
 
 // logging constants
 
@@ -90,7 +91,7 @@ public:
   // @param url : the url to parse
   // @param parameters : the reference to collection of parameters
   // @return : STATUS_OK if successfull
-  virtual int ParseUrl(const TCHAR *url, const CParameterCollection *parameters) = 0;
+  virtual int ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd) = 0;
 
   // open connection
   // errors should be logged to log file

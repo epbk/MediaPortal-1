@@ -183,6 +183,8 @@ copy /Y "$(TargetPath)" "$(SolutionDir)\MPIPTVSource\bin\Release\$(TargetFileNam
     <ClInclude Include="Collection.h" />
     <ClInclude Include="Crc32.h" />
     <ClInclude Include="IMPIPTVConnectInfo.h" />
+    <ClInclude Include="IMPIPTVLoadStream.h" />
+    <ClInclude Include="IMPIPTVStreamHandler.h" />
     <ClInclude Include="LinearBuffer.h" />
     <ClInclude Include="Logger.h" />
     <ClInclude Include="Memory.h" />

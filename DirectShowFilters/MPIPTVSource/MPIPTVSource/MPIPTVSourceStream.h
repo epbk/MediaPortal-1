@@ -28,6 +28,7 @@
 #include "ProtocolInterface.h"
 #include "ParameterCollection.h"
 #include "Crc32.h"
+#include "IMPIPTVStreamHandler.h"
 
 #define     STATUS_NONE                                               0
 #define     STATUS_INITIALIZE_ERROR                                   -1
@@ -59,8 +60,9 @@ public:
   CMPIPTVSourceStream(HRESULT *phr, CSource *pFilter, CParameterCollection *configuration);
   ~CMPIPTVSourceStream(void);
 
-  bool Load(const TCHAR *url, const CParameterCollection *parameters);
+  bool Load(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* handler);
   GUID GetInstanceId(void);
+  HRESULT SetStreamHandler(IMPIPTVStreamHandler* handler);
 
 private:
   CLogger logger;

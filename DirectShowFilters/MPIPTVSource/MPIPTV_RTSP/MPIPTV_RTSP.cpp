@@ -176,7 +176,7 @@ int CMPIPTV_RTSP::ClearSession(void)
   return STATUS_OK;
 }
 
-int CMPIPTV_RTSP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters)
+int CMPIPTV_RTSP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd)
 {
   int result = STATUS_OK;
   this->logger.Log(LOGGER_INFO, METHOD_START_FORMAT, PROTOCOL_IMPLEMENTATION_NAME, METHOD_PARSE_URL_NAME);
@@ -481,7 +481,7 @@ int CMPIPTV_RTSP::OpenConnection(void)
   TCHAR *url = FormatString(_T("udp://@127.0.0.1:%u"), port);
   if (
     url == NULL ||
-    this->CMPIPTV_UDP::ParseUrl(url, NULL) != STATUS_OK ||
+    this->CMPIPTV_UDP::ParseUrl(url, NULL, NULL) != STATUS_OK ||
     this->CMPIPTV_UDP::OpenConnection() != STATUS_OK
   )
   {

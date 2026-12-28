@@ -25,6 +25,7 @@
 #include "Logger.h"
 #include "ProtocolInterface.h"
 #include "RingBuffer.h"
+#include "MPIPTVSourceStream.h"
 
 // we should get data in two seconds
 #define FILE_RECEIVE_DATA_TIMEOUT_DEFAULT                   2000
@@ -62,7 +63,7 @@ public:
   TCHAR *GetProtocolName(void);
   int Initialize(HANDLE lockMutex, CParameterCollection *configuration);
   int ClearSession(void);
-  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters);
+  int ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd);
   int OpenConnection(void);
   int IsConnected(void);
   void CloseConnection(void);

@@ -116,7 +116,7 @@ int CMPIPTV_RTP::ClearSession(void)
   return STATUS_OK;
 }
 
-int CMPIPTV_RTP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters)
+int CMPIPTV_RTP::ParseUrl(const TCHAR *url, const CParameterCollection *parameters, IMPIPTVStreamHandler* hnd)
 {
   int result = STATUS_OK;
   this->logger.Log(LOGGER_INFO, METHOD_START_FORMAT, PROTOCOL_IMPLEMENTATION_NAME, METHOD_PARSE_URL_NAME);
