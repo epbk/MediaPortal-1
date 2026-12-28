@@ -34,14 +34,20 @@ along with this library; if not, write to the Free Software Foundation, Inc.,
 #endif
 
 
-class TsMPEG2TransportStreamFramer: public FramedFilter {
+class TsMPEG2TransportStreamFramer : public FramedFilter
+{
 public:
-	static TsMPEG2TransportStreamFramer*
-		createNew(UsageEnvironment& env, FramedSource* inputSource);
+	static TsMPEG2TransportStreamFramer* createNew(UsageEnvironment& env, FramedSource* inputSource);
 
-	unsigned long tsPacketCount() const { return fTSPacketCount; }
+	unsigned long tsPacketCount() const
+	{
+		return fTSPacketCount;
+	}
 
-	void changeInputSource(FramedSource* newInputSource) { fInputSource = newInputSource; }
+	void changeInputSource(FramedSource* newInputSource)
+	{
+		fInputSource = newInputSource;
+	}
 
 	void clearPIDStatusTable();
 
@@ -58,10 +64,10 @@ private:
 private:
 	static void afterGettingFrame(void* clientData, unsigned frameSize,
 		unsigned numTruncatedBytes,
-	struct timeval presentationTime,
+		struct timeval presentationTime,
 		unsigned durationInMicroseconds);
 	void afterGettingFrame1(unsigned frameSize,
-	struct timeval presentationTime);
+		struct timeval presentationTime);
 
 	void updateTSPacketDurationEstimate(unsigned char* pkt, double timeNow);
 
