@@ -772,3 +772,8 @@ bool CMPIPTV_RTSP::TeardownMediaSession(bool forceTeardown)
   this->logger.Log(LOGGER_INFO, (result) ? METHOD_END_FORMAT : METHOD_END_FAIL_FORMAT, PROTOCOL_IMPLEMENTATION_NAME, METHOD_TEARDOWN_MEDIA_SESSION_NAME);
   return result;
 }
+
+bool CMPIPTV_RTSP::AllowConditionalAccessWaiting(void)
+{
+  return true;
+}

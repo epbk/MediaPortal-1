@@ -744,3 +744,8 @@ unsigned int CMPIPTV_UDP::GetOpenConnectionMaximumAttempts(void)
 {
   return this->openConnetionMaximumAttempts;
 }
+
+bool CMPIPTV_UDP::AllowConditionalAccessWaiting(void)
+{
+  return true;
+}

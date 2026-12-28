@@ -898,6 +898,12 @@ HRESULT CMPIPTVSourceStream::DoBufferProcessingLoop(void)
         if (this->activeProtocol != NULL)
         {
           this->activeProtocol->GetSafeBufferSizes(this->lockMutex, NULL, &occupiedSpace, NULL);
+
+          if (suppressData && !this->activeProtocol->AllowConditionalAccessWaiting())
+          {
+            suppressData = false;
+            this->logger.Log(LOGGER_INFO, _T("%s: %s: supress data disabled by protocol"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME);
+          }
         }
         if (occupiedSpace > 0)
         {
@@ -917,63 +923,67 @@ HRESULT CMPIPTVSourceStream::DoBufferProcessingLoop(void)
         if (occupiedSpace > 0)
         {
           this->status = STATUS_RECEIVING_DATA;
-
-          IMediaSample *pSample;
-          HRESULT hr = GetDeliveryBuffer(&pSample, NULL, NULL, 0);
-          if (FAILED(hr)) 
+          //don't process received data if the condAccessTimeout is not set(i.e. zero) while still suppressing data(runMethodExecuted is not set yet)
+          //to avoid loosing ts packets
+          if (!suppressData || conditionalAccessWaitingTimeout > 0)
           {
-            this->logger.Log(LOGGER_ERROR, _T("%s: %s: GetDeliveryBuffer() error: %08X"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, hr);
-            Sleep(10);
-            continue;
-            // go round again
-            // perhaps the error will go away or the allocator is decommited and we will be asked to exit soon
-          }
-
-          // Virtual function user will override.
-          hr = FillBuffer(pSample);
-          if (suppressData)
-          {
-            // if waiting for MDAPI to initialize then ignore packets
-            pSample->Release();
-          }
-          else if (hr == S_OK) 
-          {
-            if( pSample->GetActualDataLength() > 0)
+            IMediaSample* pSample;
+            HRESULT hr = GetDeliveryBuffer(&pSample, NULL, NULL, 0);
+            if (FAILED(hr))
             {
-              this->logger.Log(LOGGER_DATA, _T("%s: %s: deliver sample, data length: %d"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, pSample->GetActualDataLength());
-              hr = Deliver(pSample);     
+              this->logger.Log(LOGGER_ERROR, _T("%s: %s: GetDeliveryBuffer() error: %08X"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, hr);
+              Sleep(10);
+              continue;
+              // go round again
+              // perhaps the error will go away or the allocator is decommited and we will be asked to exit soon
             }
 
-            pSample->Release();
-
-            // downstream filter returns S_FALSE if it wants us to stop
-            // or an error if it's reporting an error
-            if(hr != S_OK)
+            // Virtual function user will override.
+            hr = FillBuffer(pSample);
+            if (suppressData)
             {
-              this->logger.Log(LOGGER_ERROR, _T("%s: %s: Deliver() error: %08X"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, hr);
+              // if waiting for MDAPI to initialize then ignore packets
+              pSample->Release();
+            }
+            else if (hr == S_OK)
+            {
+              if (pSample->GetActualDataLength() > 0)
+              {
+                this->logger.Log(LOGGER_DATA, _T("%s: %s: deliver sample, data length: %d"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, pSample->GetActualDataLength());
+                hr = Deliver(pSample);
+              }
+
+              pSample->Release();
+
+              // downstream filter returns S_FALSE if it wants us to stop
+              // or an error if it's reporting an error
+              if (hr != S_OK)
+              {
+                this->logger.Log(LOGGER_ERROR, _T("%s: %s: Deliver() error: %08X"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, hr);
+                result = S_OK;
+                finishWork = true;
+              }
+            }
+            else if (hr == S_FALSE)
+            {
+              // derived class wants us to stop pushing data
+              pSample->Release();
+              DeliverEndOfStream();
               result = S_OK;
               finishWork = true;
             }
-          } 
-          else if (hr == S_FALSE) 
-          {
-            // derived class wants us to stop pushing data
-            pSample->Release();
-            DeliverEndOfStream();
-            result = S_OK;
-            finishWork = true;
-          } 
-          else 
-          {
-            // derived class encountered an error
-            pSample->Release();
-            this->logger.Log(LOGGER_ERROR, _T("%s: %s: %s error: %08lX"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, METHOD_FILL_BUFFER_NAME, hr);
-            DeliverEndOfStream();
-            m_pFilter->NotifyEvent(EC_ERRORABORT, hr, 0);
-            result = hr;
-            finishWork = true;
+            else
+            {
+              // derived class encountered an error
+              pSample->Release();
+              this->logger.Log(LOGGER_ERROR, _T("%s: %s: %s error: %08lX"), MODULE_NAME, METHOD_DO_BUFFER_PROCESSING_LOOP_NAME, METHOD_FILL_BUFFER_NAME, hr);
+              DeliverEndOfStream();
+              m_pFilter->NotifyEvent(EC_ERRORABORT, hr, 0);
+              result = hr;
+              finishWork = true;
+            }
+            // all paths release the sample
           }
-          // all paths release the sample
         }
 
         Sleep(1);

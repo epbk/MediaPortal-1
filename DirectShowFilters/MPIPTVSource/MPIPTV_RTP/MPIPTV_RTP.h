@@ -73,6 +73,7 @@ public:
   unsigned int FillBuffer(IMediaSample *pSamp, char *pData, long cbData);
   unsigned int GetReceiveDataTimeout(void);
   unsigned int GetOpenConnectionMaximumAttempts(void);
+  bool AllowConditionalAccessWaiting(void);
 
 protected:
   // handler of RTP protocol

@@ -79,6 +79,7 @@ public:
   unsigned int GetReceiveDataTimeout(void);
   GUID GetInstanceId(void);
   unsigned int GetOpenConnectionMaximumAttempts(void);
+  bool AllowConditionalAccessWaiting(void);
   
   // gets internal receive buffer
   RingBuffer *GetBuffer(void);

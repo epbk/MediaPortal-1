@@ -68,6 +68,7 @@ public:
   unsigned int GetReceiveDataTimeout(void);
   GUID GetInstanceId(void);
   unsigned int GetOpenConnectionMaximumAttempts(void);
+  bool AllowConditionalAccessWaiting(void);
 
 protected:
   CLogger logger;

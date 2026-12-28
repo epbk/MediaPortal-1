@@ -369,3 +369,8 @@ unsigned int CMPIPTV_STRM::GetOpenConnectionMaximumAttempts(void)
 {
 	return this->openConnetionMaximumAttempts;
 }
+
+bool CMPIPTV_STRM::AllowConditionalAccessWaiting(void)
+{
+	return false;
+}

@@ -442,3 +442,8 @@ unsigned int CMPIPTV_FILE::GetOpenConnectionMaximumAttempts(void)
 {
   return this->openConnetionMaximumAttempts;
 }
+
+bool CMPIPTV_FILE::AllowConditionalAccessWaiting(void)
+{
+  return true;
+}

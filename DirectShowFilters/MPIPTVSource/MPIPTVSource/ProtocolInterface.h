@@ -137,6 +137,10 @@ public:
   // get protocol maximum open connection attempts
   // @return : maximum attempts of opening connections
   virtual unsigned int GetOpenConnectionMaximumAttempts(void) = 0;
+
+  // get Allow Conditional Access Waiting option
+  // @return : false if waiting is disabled
+  virtual bool AllowConditionalAccessWaiting(void) = 0;
 };
 
 typedef IProtocol* PIProtocol;
