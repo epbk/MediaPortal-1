@@ -121,6 +121,8 @@
     <Compile Include="Interfaces\ICiMenuCallbacks.cs" />
     <Compile Include="Interfaces\IDeviceEventListener.cs" />
     <Compile Include="Interfaces\IDiSEqCMotor.cs" />
+    <Compile Include="Interfaces\IMPIPTVLoadStream.cs" />
+    <Compile Include="Interfaces\IMPIPTVStreamHandler.cs" />
     <Compile Include="Interfaces\ITVChannelLinkage.cs" />
     <Compile Include="Interfaces\ITvSubChannel.cs" />
     <Compile Include="Interfaces\IVideoStream.cs" />

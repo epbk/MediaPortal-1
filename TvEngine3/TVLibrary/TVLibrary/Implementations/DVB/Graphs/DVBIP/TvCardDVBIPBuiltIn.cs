@@ -30,6 +30,63 @@ namespace TvLibrary.Implementations.DVB
   /// </summary>
   public class TvCardDVBIPBuiltIn : TvCardDVBIP
   {
+    private static int _IsMPIPTVLoadStreamImplemented = -1;
+
+    /// <summary>
+    /// Returns true if MPIPTVSource filter has IMPIPTVLoadStream interface implemented.
+    /// </summary>
+    public static bool IsMPIPTVLoadStreamImplemented
+    {
+      get
+      {
+        if (_IsMPIPTVLoadStreamImplemented < 0)
+        {
+          _IsMPIPTVLoadStreamImplemented = 0;
+
+          //Check for IMPIPTVLoadStream in MPIPTVSource filter
+          try
+          {
+            Type type = Type.GetTypeFromCLSID(typeof(MPIPTVSource).GUID);
+            IBaseFilter filter = (IBaseFilter)Activator.CreateInstance(type);
+            if (filter != null)
+            {
+              IntPtr pUnkn = Marshal.GetIUnknownForObject(filter);
+              Guid guid = new Guid("31BFAD8C-A074-4A7F-A21C-0936246F4096"); //IMPIPTVLoadStream
+              Marshal.QueryInterface(pUnkn, ref guid, out IntPtr pMpiptv);
+              if (pMpiptv != IntPtr.Zero)
+              {
+                Marshal.Release(pMpiptv);
+                _IsMPIPTVLoadStreamImplemented = 1;
+                Log.Log.WriteFile("dvb: IMPIPTVLoadStream detected in MPIPTVSource filter.");
+              }
+              Marshal.Release(pUnkn);
+              Marshal.ReleaseComObject(filter);
+            }
+          }
+          catch (Exception ex)
+          {
+            Log.Log.Error("dvb: IsMPIPTVLoadStreamImplemented exception: {0}", ex.Message);
+          }
+        }
+                
+        return _IsMPIPTVLoadStreamImplemented == 1;
+      }
+    }
+
+    /// <summary>
+    /// Get registered IMPIPTVStreamHandler instance. Returns null if the MPIPTVSource filter doesn't implement IMPIPTVLoadStream interface or IMPIPTVStreamHandler isn't registered.
+    /// </summary>
+    public static IMPIPTVStreamHandler GetMPIPTVStreamHandler
+    {
+      get
+      {
+        if (IsMPIPTVLoadStreamImplemented && GlobalServiceProvider.Instance.IsRegistered<IMPIPTVStreamHandler>())
+          return GlobalServiceProvider.Instance.Get<IMPIPTVStreamHandler>();
+
+        return null;
+      }
+    }
+
     /// <summary>
     /// CLSID_MPIPTVSource
     /// </summary>
@@ -66,7 +123,40 @@ namespace TvLibrary.Implementations.DVB
       mpeg2ProgramStream.formatType = FormatType.None;
       mpeg2ProgramStream.formatSize = 0;
       mpeg2ProgramStream.formatPtr = IntPtr.Zero;
-      ((IFileSourceFilter)_filterStreamSource).Load(url, mpeg2ProgramStream);
+
+      bool bLoaded = false;
+      if (IsMPIPTVLoadStreamImplemented)
+      {
+        IMPIPTVStreamHandler handler = GetMPIPTVStreamHandler;
+        if (handler != null)
+        {
+          int iResult;
+          try
+          {
+            iResult = handler.MPIPTVStreamCanOpen(url);
+          }
+          catch (Exception ex)
+          {
+            Log.Log.Error("dvb: error calling MPIPTVStreamCanOpen() in IMPIPTVStreamHandler: {0}", ex.Message);
+            iResult = -1;
+          }
+
+          if (iResult < 0)
+            Log.Log.WriteFile("dvb: IMPIPTVStreamHandler can't open '{0}' url.", url);
+          else
+          {
+              Log.Log.WriteFile("dvb: using IMPIPTVLoadStream");
+              ((IMPIPTVLoadStream)_filterStreamSource).Load(url, mpeg2ProgramStream, handler);
+              bLoaded = true;
+          }
+        }
+        else
+          Log.Log.WriteFile("dvb: IMPIPTVStreamHandler not registered");
+      }
+
+      if (!bLoaded)
+        ((IFileSourceFilter)_filterStreamSource).Load(url, mpeg2ProgramStream);
+
       //connect the [stream source] -> [inf tee]
       Log.Log.WriteFile("dvb:  Render [source]->[inftee]");
       int hr = _capBuilder.RenderStream(null, null, _filterStreamSource, null, _infTeeMain);
