@@ -78,7 +78,7 @@ HRESULT FileWriter::SetFileName(LPCWSTR pszFileName)
 	// Is this a valid filename supplied
 	CheckPointer(pszFileName, E_POINTER);
 
-	long length = wcslen(pszFileName);
+	size_t length = wcslen(pszFileName);
 
 	if (length > MAX_PATH)
 		return ERROR_FILENAME_EXCED_RANGE;
@@ -99,9 +99,10 @@ HRESULT FileWriter::SetFileName(LPCWSTR pszFileName)
 	return S_OK;
 }
 
-//
-// OpenFile
-//
+/// <summary>
+/// OpenFile 
+/// </summary>
+/// <returns></returns>
 HRESULT FileWriter::OpenFile()
 {
 	// Is the file already opened
@@ -118,13 +119,13 @@ HRESULT FileWriter::OpenFile()
 
 	// Check if the file is being read by another process.
 	// (which should result in a 'sharing violation' error)
-	m_hFile = CreateFileW(m_pFileName,          // The filename
+	m_hFile = CreateFileW(m_pFileName,  // The filename
 		(DWORD)GENERIC_WRITE,           // File access
 		(DWORD)NULL,                    // Share access
-		NULL,                            // Security
+		NULL,                           // Security
 		(DWORD)OPEN_ALWAYS,             // Open flags
 		(DWORD)0,                       // More flags
-		NULL);                           // Template
+		NULL);                          // Template
 	if (m_hFile == INVALID_HANDLE_VALUE)
 	{
 		DWORD dwErr = GetLastError();
@@ -135,24 +136,24 @@ HRESULT FileWriter::OpenFile()
 	if (wcsstr(m_pFileName, L".ts.tsbuffer") == NULL)   // not tsbuffer files
 	{
 		// Try to open the file in normal mode
-		m_hFile = CreateFileW(m_pFileName,           // The filename
+		m_hFile = CreateFileW(m_pFileName,   // The filename
 			(DWORD)GENERIC_WRITE,            // File access
 			(DWORD)FILE_SHARE_READ,          // Share access
-			NULL,                             // Security
+			NULL,                            // Security
 			(DWORD)OPEN_ALWAYS,              // Open flags
 			(DWORD)FILE_ATTRIBUTE_NORMAL,    // More flags
-			NULL);                            // Template
+			NULL);                           // Template
 	}
 	else  // tsbuffer files
 	{
-		m_hFile = CreateFileW(m_pFileName,           // The filename
-			(DWORD)GENERIC_WRITE,            // File access
-			(DWORD)(FILE_SHARE_READ | FILE_SHARE_WRITE),          // Share access
-			NULL,                             // Security
-			(DWORD)OPEN_ALWAYS,              // Open flags
-			//(DWORD) FILE_ATTRIBUTE_NORMAL,    // More flags
-			(DWORD)(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS),     // More flags
-			NULL);                            // Template
+		m_hFile = CreateFileW(m_pFileName,                            // The filename
+			(DWORD)GENERIC_WRITE,                                     // File access
+			(DWORD)(FILE_SHARE_READ | FILE_SHARE_WRITE),              // Share access
+			NULL,                                                     // Security
+			(DWORD)OPEN_ALWAYS,                                       // Open flags
+			//(DWORD) FILE_ATTRIBUTE_NORMAL,                          // More flags
+			(DWORD)(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS), // More flags
+			NULL);                                                    // Template
 	}
 
 	if (m_hFile == INVALID_HANDLE_VALUE)
@@ -171,9 +172,10 @@ HRESULT FileWriter::OpenFile()
 	return S_OK;
 }
 
-//
-// CloseFile (close all files)
-//
+/// <summary>
+/// CloseFile (close all files) 
+/// </summary>
+/// <returns></returns>
 HRESULT FileWriter::CloseFile()
 {
 	if (m_hFile != INVALID_HANDLE_VALUE)
@@ -219,8 +221,7 @@ DWORD FileWriter::SetFilePointer(__int64 llDistanceToMove, DWORD dwMoveMethod)
 
 __int64 FileWriter::GetFilePointer()
 {
-	LARGE_INTEGER li;
-	li.QuadPart = 0;
+	LARGE_INTEGER li{};
 	li.LowPart = ::SetFilePointer(m_hFile, 0, &li.HighPart, FILE_CURRENT);
 	return li.QuadPart;
 }
@@ -232,7 +233,7 @@ HRESULT FileWriter::Write(PBYTE pbData, ULONG lDataLength)
 
 HRESULT FileWriter::WriteWithRetry(PBYTE pbData, ULONG lDataLength, int retries)
 {
-	HRESULT hr;
+	BOOL bResult = false;
 
 	// If the file has already been closed, don't continue
 	if (m_hFile == INVALID_HANDLE_VALUE)
@@ -266,8 +267,8 @@ HRESULT FileWriter::WriteWithRetry(PBYTE pbData, ULONG lDataLength, int retries)
 	for (int retryCnt = 0; retryCnt <= retries; retryCnt++)
 	{
 		written = 0;
-		hr = WriteFile(m_hFile, (PVOID)pbData, (DWORD)lDataLength, &written, NULL);
-		if (hr && (written == (DWORD)lDataLength))
+		bResult = WriteFile(m_hFile, (PVOID)pbData, (DWORD)lDataLength, &written, NULL);
+		if (bResult && (written == (DWORD)lDataLength))
 		{
 			if (retryCnt > 0)
 			{
@@ -292,7 +293,7 @@ HRESULT FileWriter::WriteWithRetry(PBYTE pbData, ULONG lDataLength, int retries)
 	//Failed to write after retries
 	if (!m_bWriteFailed) //Only log the first failure in a series...
 	{
-		LogDebug(L"FileWriter: Error writing to file %s: written %d of expected %d bytes, hr: %d", m_pFileName, written, lDataLength, hr);
+		LogDebug(L"FileWriter: Error writing to file %s: written %d of expected %d bytes, bResult: %d", m_pFileName, written, lDataLength, bResult);
 	}
 	m_bWriteFailed = TRUE;
 

@@ -74,7 +74,8 @@ MultiFileWriter::MultiFileWriter(MultiFileWriterParam* pWriterParams) :
 	m_bDiskFull(FALSE),
 	m_bBufferFull(FALSE),
 	m_totalBuffers(0),
-	m_totalWakes(0)
+	m_totalWakes(0),
+	m_dwTimerResolution(0)
 {
 }
 
@@ -631,13 +632,13 @@ HRESULT MultiFileWriter::CleanupFiles()
 BOOL MultiFileWriter::IsFileLocked(LPWSTR pFilename)
 {
 	HANDLE hFile;
-	hFile = CreateFileW(pFilename,               // The filename
+	hFile = CreateFileW(pFilename,       // The filename
 		(DWORD)GENERIC_READ,             // File access
 		(DWORD)NULL,                     // Share access
-		NULL,                             // Security
+		NULL,                            // Security
 		(DWORD)OPEN_EXISTING,            // Open flags
 		(DWORD)0,                        // More flags
-		NULL);                            // Template
+		NULL);                           // Template
 
 	if (hFile == INVALID_HANDLE_VALUE)
 		return TRUE;
@@ -651,8 +652,6 @@ HRESULT MultiFileWriter::GetAvailableDiskSpace(__int64* llAvailableDiskSpace)
 	if (!llAvailableDiskSpace)
 		return E_INVALIDARG;
 
-	HRESULT hr;
-
 	wchar_t* pszDrive = NULL;
 	wchar_t	szDrive[4];
 	if (m_pTSBufferFileName[1] == L':')
@@ -664,19 +663,18 @@ HRESULT MultiFileWriter::GetAvailableDiskSpace(__int64* llAvailableDiskSpace)
 		pszDrive = szDrive;
 	}
 
-	ULARGE_INTEGER uliDiskSpaceAvailable;
-	ULARGE_INTEGER uliDiskSpaceTotal;
-	ULARGE_INTEGER uliDiskSpaceFree;
-	uliDiskSpaceAvailable.QuadPart = 0;
-	uliDiskSpaceTotal.QuadPart = 0;
-	uliDiskSpaceFree.QuadPart = 0;
-	hr = GetDiskFreeSpaceExW(pszDrive, &uliDiskSpaceAvailable, &uliDiskSpaceTotal, &uliDiskSpaceFree);
-	if SUCCEEDED(hr)
-		* llAvailableDiskSpace = uliDiskSpaceAvailable.QuadPart;
+	ULARGE_INTEGER uliDiskSpaceAvailable{}, uliDiskSpaceTotal{}, uliDiskSpaceFree{};
+	BOOL bResult = GetDiskFreeSpaceExW(pszDrive, &uliDiskSpaceAvailable, &uliDiskSpaceTotal, &uliDiskSpaceFree);
+	if (bResult)
+	{
+		*llAvailableDiskSpace = uliDiskSpaceAvailable.QuadPart;
+		return S_OK;
+	}
 	else
+	{
 		*llAvailableDiskSpace = 0;
-
-	return hr;
+		return E_FAIL;
+	}
 }
 
 
