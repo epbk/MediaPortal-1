@@ -663,9 +663,10 @@ HRESULT MultiFileReader::RefreshTSBufferFile()
   			file = m_tsFiles.at(0);  			
   			delete file;
   			m_tsFiles.erase(m_tsFiles.begin()); 
-  			m_filesRemoved++;  
+  			//m_filesRemoved++; //???
   			filesToRemove--;
   		}  
+		m_filesRemoved = filesRemoved;  //remember number of removed files for next check
   
   		// Figure out what the start position of the next new file will be
   		if (m_tsFiles.size() > 0)
@@ -794,11 +795,12 @@ HRESULT MultiFileReader::RefreshTSBufferFile()
         {
           //LogDebug("MultiFileReader: Update file list, filePositionId = %d, length = %d", file->filePositionId, file->length) ;          
     			m_tsFiles.push_back(file);   
-    			m_filesAdded++;
+    			//m_filesAdded++; ???
     
     			nextStartPosition = file->startPosition + file->length;    
   		  }
   		}
+		m_filesAdded = filesAdded; //remember number of added files for next check
   		
   	  if ((m_tsFiles.size() != filenames.size()) && !Error)
   	  {
