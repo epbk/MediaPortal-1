@@ -74,9 +74,9 @@ CSubtitle::~CSubtitle()
 //
 // RenderBitmap
 //
-int CSubtitle::RenderBitmap( unsigned char* buffer, unsigned char* my_palette, unsigned char* my_trans, int col_count )
+int CSubtitle::RenderBitmap(uint16_t* buffer, unsigned char* my_palette, unsigned char* my_trans, int col_count )
 {
-  uint8_t colorData( 0 );
+  uint16_t colorData( 0 );
   long position( 0 );
   m_firstScanline = -1;
 

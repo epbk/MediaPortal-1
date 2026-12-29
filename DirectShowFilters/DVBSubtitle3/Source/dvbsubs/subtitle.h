@@ -39,7 +39,7 @@ public:
 	BITMAP m_bitmap;
 	BITMAP* GetBitmap();
 
-	int RenderBitmap(unsigned char* buffer, unsigned char* my_palette,
+	int RenderBitmap(uint16_t* buffer, unsigned char* my_palette,
 		unsigned char* my_trans, int col_count);
 	void DrawRect(SHORT nX, SHORT nY, SHORT nCount, int R, int G, int B,
 		int transparent);

@@ -44,8 +44,8 @@
 
 page_t page;
 region_t regions[MAX_REGIONS];
-uint8_t colours[256 * 3];
-uint8_t trans[256];
+uint8_t colours[256 * 3 * 16]; //256[RGB] colors per table[16]
+uint8_t trans[256 * 16]; //256[A] colors per table[16]
 uint16_t apid;
 int y = 0;
 int x = 0;
@@ -169,26 +169,28 @@ void CDVBSubDecoder::Set_clut(int CLUT_id, int CLUT_entry_id, int Y, int Cr, int
 	if (R < 0) R = 0; if (R > 255) R = 255;
 
 	//LogDebug("DVBsubs: Setting colour for CLUT_id=%d, CLUT_entry_id=%d",CLUT_id,CLUT_entry_id);
-	if ((CLUT_id > 15) || (CLUT_entry_id > 15))
+	if ((CLUT_id > 15) || (CLUT_entry_id > 255))
 	{
 		LogDebug("DVBsubs: ERROR: CLUT_id = %d, CLUT_entry_id = %d", CLUT_id, CLUT_entry_id);
 		return;
 	}
 
 	// A value of zero in the Y_value field signals full transparency
+	int i = (CLUT_id * 256) + CLUT_entry_id;
 	if (Y == 0)
 	{
-		trans[(CLUT_id * 16) + CLUT_entry_id] = 0x0;
+		trans[i] = 0x0;
 		R = G = B = 0;
 	}
 	else
 	{
-		trans[(CLUT_id * 16) + CLUT_entry_id] = 0xff - T_value;
+		trans[i] = 0xff - T_value;
 	}
 
-	colours[(CLUT_id * 48) + (CLUT_entry_id * 3) + 0] = R;
-	colours[(CLUT_id * 48) + (CLUT_entry_id * 3) + 1] = G;
-	colours[(CLUT_id * 48) + (CLUT_entry_id * 3) + 2] = B;
+	i = (CLUT_id * 768) + (CLUT_entry_id * 3);
+	colours[i++] = R;
+	colours[i++] = G;
+	colours[i++] = B;
 }
 
 void CDVBSubDecoder::Decode_4bit_pixel_code_string(int r, int object_id, int ofs, int n)
@@ -292,7 +294,49 @@ void CDVBSubDecoder::Decode_4bit_pixel_code_string(int r, int object_id, int ofs
 	}
 }
 
-void CDVBSubDecoder::Process_pixel_data_sub_block(int r, int o, int ofs, int n)
+void CDVBSubDecoder::Decode_8bit_pixel_code_string(int r, int object_id, int ofs, int n, int non_mod)
+{
+	int run_length, bits, j;
+
+	if (in_scanline == 0)
+		in_scanline = 1;
+
+	j = i + n;
+	while (i < j)
+	{
+		bits = buf[i++];
+
+		if (bits)
+		{
+			if (non_mod != 1 || bits != 1)
+				Plot(r, 1, bits); //8-bit_pixel-code
+			else
+				x++;
+		}
+		else
+		{
+			bits = buf[i++];
+			run_length = bits & 0x7f;
+			if ((bits & 0x80) == 0) //switch_1
+			{
+				if (run_length == 0)
+					return; //end_of_string_signal
+
+				//run_length_1-127 of pseudo-colour (entry) '0x00'
+				bits = 0;
+			}
+			else //run_length_3-127; This field shall not have a value of less than three.
+				bits = buf[i++]; //8-bit_pixel-code
+
+			if (non_mod != 1 || bits != 1)
+				Plot(r, run_length, bits);
+			else
+				x += run_length;
+		}
+	}
+}
+
+void CDVBSubDecoder::Process_pixel_data_sub_block(int r, int o, int ofs, int n, int non_mod)
 {
 	int data_type;
 	int j;
@@ -312,14 +356,21 @@ void CDVBSubDecoder::Process_pixel_data_sub_block(int r, int o, int ofs, int n)
 		{
 		case 0:
 			i++;
+
 		case 0x11:
 			Decode_4bit_pixel_code_string(r, o, ofs, n - 1);
 			break;
+
+		case 0x12:
+			Decode_8bit_pixel_code_string(r, o, ofs, n, non_mod);
+			break;
+
 		case 0xf0:
 			in_scanline = 0;
 			x = (regions[r].object_pos[o]) >> 16;
 			y += 2;
 			break;
+
 		default:
 			LogDebug("DVBsubs: unimplemented data_type %02x in pixel_data_sub_block", data_type);
 		}
@@ -558,6 +609,13 @@ void CDVBSubDecoder::Process_object_data_segment()
 	curr_obj = object_id;
 	object_version_number = (buf[i] & 0xf0) >> 4;
 	object_coding_method = (buf[i] & 0x0c) >> 2;
+
+	/*
+		non_modifying_colour_flag: If set to '1' this indicates that the CLUT entry value '1' is a non modifying colour.
+		When the non modifying colour is assigned to an object pixel, then the pixel of the underlying region background or object
+		shall not be modified.
+		This can be used to create "transparent holes" in objects.
+	*/
 	non_modifying_colour_flag = (buf[i] & 0x02) >> 1;
 	i++;
 
@@ -579,8 +637,8 @@ void CDVBSubDecoder::Process_object_data_segment()
 				{
 					top_field_data_block_length = (buf[i] << 8) | buf[i + 1]; i += 2;
 					bottom_field_data_block_length = (buf[i] << 8) | buf[i + 1]; i += 2;
-					Process_pixel_data_sub_block(r, object_id, 0, top_field_data_block_length);
-					Process_pixel_data_sub_block(r, object_id, 1, bottom_field_data_block_length);
+					Process_pixel_data_sub_block(r, object_id, 0, top_field_data_block_length, non_modifying_colour_flag);
+					Process_pixel_data_sub_block(r, object_id, 1, bottom_field_data_block_length, non_modifying_colour_flag);
 				}
 			}
 		}
@@ -630,7 +688,7 @@ void CDVBSubDecoder::Compose_subtitle()
 					for (x = 0; x < regions[r].width; x++)
 					{
 						v = regions[r].img[(y * regions[r].width) + x];
-						m_Buffer[out_y + x + page.regions[r].x] = v + 16 * regions[r].CLUT_id;
+						m_Buffer[out_y + x + page.regions[r].x] = v + 256 * regions[r].CLUT_id;
 					}
 
 					out_y += m_ScreenWidth;
@@ -920,8 +978,8 @@ void CDVBSubDecoder::Reset()
 
 	//region_t regions[MAX_REGIONS];
 
-	ZeroMemory(colours, 256 * 3);
-	ZeroMemory(trans, 256);
+	ZeroMemory(colours, sizeof(colours));
+	ZeroMemory(trans, sizeof(trans));
 
 	apid = 0;
 	y = 0;

@@ -91,7 +91,8 @@ private:
 	unsigned char Next_nibble();
 	void Set_clut(int CLUT_id, int CLUT_entry_id, int Y, int Cr, int Cb, int T_value);
 	void Decode_4bit_pixel_code_string(int r, int object_id, int ofs, int n);
-	void Process_pixel_data_sub_block(int r, int o, int ofs, int n);
+	void Decode_8bit_pixel_code_string(int r, int object_id, int ofs, int n, int non_mod);
+	void Process_pixel_data_sub_block(int r, int o, int ofs, int n, int non_mod);
 	void Process_page_composition_segment();
 	void Process_region_composition_segment();
 	void Process_CLUT_definition_segment();
@@ -102,7 +103,7 @@ private:
 	uint64_t Get_pes_pts(unsigned char* buf);
 
 	// Member data
-	unsigned char m_Buffer[1920 * 1080]; // should be dynamically allocated
+	uint16_t m_Buffer[1920 * 1080]; // should be dynamically allocated
 
 	int m_ScreenWidth;
 	int m_ScreenHeight;
