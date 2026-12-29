@@ -46,8 +46,8 @@
 #include "FileWriter.h"
 #include <atlbase.h>
 
-extern void LogDebug(const char *fmt, ...) ;
-extern void LogDebug(const wchar_t *fmt, ...) ;
+extern void LogDebug(const char* fmt, ...);
+extern void LogDebug(const wchar_t* fmt, ...);
 
 FileWriter::FileWriter() :
 	m_hFile(INVALID_HANDLE_VALUE),
@@ -67,7 +67,7 @@ FileWriter::~FileWriter()
 		delete m_pFileName;
 }
 
-HRESULT FileWriter::GetFileName(LPWSTR *lpszFileName)
+HRESULT FileWriter::GetFileName(LPWSTR* lpszFileName)
 {
 	*lpszFileName = m_pFileName;
 	return S_OK;
@@ -76,11 +76,11 @@ HRESULT FileWriter::GetFileName(LPWSTR *lpszFileName)
 HRESULT FileWriter::SetFileName(LPCWSTR pszFileName)
 {
 	// Is this a valid filename supplied
-	CheckPointer(pszFileName,E_POINTER);
+	CheckPointer(pszFileName, E_POINTER);
 
 	long length = wcslen(pszFileName);
 
-	if(length > MAX_PATH)
+	if (length > MAX_PATH)
 		return ERROR_FILENAME_EXCED_RANGE;
 
 	// Take a copy of the filename
@@ -90,11 +90,11 @@ HRESULT FileWriter::SetFileName(LPCWSTR pszFileName)
 		delete[] m_pFileName;
 		m_pFileName = NULL;
 	}
-	m_pFileName = new wchar_t[length+1];
+	m_pFileName = new wchar_t[length + 1];
 	if (m_pFileName == NULL)
 		return E_OUTOFMEMORY;
 
-	wcscpy(m_pFileName,pszFileName);
+	wcscpy(m_pFileName, pszFileName);
 
 	return S_OK;
 }
@@ -119,12 +119,12 @@ HRESULT FileWriter::OpenFile()
 	// Check if the file is being read by another process.
 	// (which should result in a 'sharing violation' error)
 	m_hFile = CreateFileW(m_pFileName,          // The filename
-						 (DWORD) GENERIC_WRITE,           // File access
-						 (DWORD) NULL,                    // Share access
-						 NULL,                            // Security
-						 (DWORD) OPEN_ALWAYS,             // Open flags
-						 (DWORD) 0,                       // More flags
-						 NULL);                           // Template
+		(DWORD)GENERIC_WRITE,           // File access
+		(DWORD)NULL,                    // Share access
+		NULL,                            // Security
+		(DWORD)OPEN_ALWAYS,             // Open flags
+		(DWORD)0,                       // More flags
+		NULL);                           // Template
 	if (m_hFile == INVALID_HANDLE_VALUE)
 	{
 		DWORD dwErr = GetLastError();
@@ -134,26 +134,26 @@ HRESULT FileWriter::OpenFile()
 
 	if (wcsstr(m_pFileName, L".ts.tsbuffer") == NULL)   // not tsbuffer files
 	{
-  	// Try to open the file in normal mode
-  	m_hFile = CreateFileW(m_pFileName,           // The filename
-  						 (DWORD) GENERIC_WRITE,            // File access
-  						 (DWORD) FILE_SHARE_READ,          // Share access
-  						 NULL,                             // Security
-  						 (DWORD) OPEN_ALWAYS,              // Open flags
-  						 (DWORD) FILE_ATTRIBUTE_NORMAL,    // More flags
-  						 NULL);                            // Template
-  }
-  else  // tsbuffer files
-  {
-  	m_hFile = CreateFileW(m_pFileName,           // The filename
-  						 (DWORD) GENERIC_WRITE,            // File access
-  						 (DWORD) (FILE_SHARE_READ | FILE_SHARE_WRITE),          // Share access
-  						 NULL,                             // Security
-  						 (DWORD) OPEN_ALWAYS,              // Open flags
-  						 //(DWORD) FILE_ATTRIBUTE_NORMAL,    // More flags
-							 (DWORD) (FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS),     // More flags
-  						 NULL);                            // Template
-  }
+		// Try to open the file in normal mode
+		m_hFile = CreateFileW(m_pFileName,           // The filename
+			(DWORD)GENERIC_WRITE,            // File access
+			(DWORD)FILE_SHARE_READ,          // Share access
+			NULL,                             // Security
+			(DWORD)OPEN_ALWAYS,              // Open flags
+			(DWORD)FILE_ATTRIBUTE_NORMAL,    // More flags
+			NULL);                            // Template
+	}
+	else  // tsbuffer files
+	{
+		m_hFile = CreateFileW(m_pFileName,           // The filename
+			(DWORD)GENERIC_WRITE,            // File access
+			(DWORD)(FILE_SHARE_READ | FILE_SHARE_WRITE),          // Share access
+			NULL,                             // Security
+			(DWORD)OPEN_ALWAYS,              // Open flags
+			//(DWORD) FILE_ATTRIBUTE_NORMAL,    // More flags
+			(DWORD)(FILE_ATTRIBUTE_NORMAL | FILE_FLAG_RANDOM_ACCESS),     // More flags
+			NULL);                            // Template
+	}
 
 	if (m_hFile == INVALID_HANDLE_VALUE)
 	{
@@ -164,9 +164,9 @@ HRESULT FileWriter::OpenFile()
 	SetFilePointer(0, FILE_END);
 	m_chunkReserveFileSize = GetFilePointer();
 	SetFilePointer(0, FILE_BEGIN);
-  m_bWriteFailed = FALSE;
+	m_bWriteFailed = FALSE;
 
-  //LogDebug(L"FileWriter: OpenFile(), file %s: m_chunkReserveFileSize %I64d, m_maxFileSize: %I64d", m_pFileName, m_chunkReserveFileSize, m_maxFileSize);			  
+	//LogDebug(L"FileWriter: OpenFile(), file %s: m_chunkReserveFileSize %I64d, m_maxFileSize: %I64d", m_pFileName, m_chunkReserveFileSize, m_maxFileSize);			  
 
 	return S_OK;
 }
@@ -175,30 +175,30 @@ HRESULT FileWriter::OpenFile()
 // CloseFile (close all files)
 //
 HRESULT FileWriter::CloseFile()
-{  
+{
 	if (m_hFile != INVALID_HANDLE_VALUE)
-	{  
-   	__int64 currentPosition = GetFilePointer();
-   	
-   	if (m_bChunkReserve)
-   	{
-   		if (currentPosition < m_chunkReserveFileSize)
-   		{
-     		SetFilePointer(currentPosition, FILE_BEGIN);
-     		SetEndOfFile(m_hFile);
-   	  }
-   	}
-    
-  	if (!CloseHandle(m_hFile))
-  	{
-  	  LogDebug(L"FileWriter: CloseFile(), CloseHandle(m_hFile) failed, m_hFile 0x%x", m_hFile);
-  	}
-  	m_hFile = INVALID_HANDLE_VALUE; // Invalidate the file
-  	
-  	// if (m_pFileName)
-  	// {
-    //   LogDebug(L"FileWriter: CloseFile() : %s", m_pFileName);			  
-    // }
+	{
+		__int64 currentPosition = GetFilePointer();
+
+		if (m_bChunkReserve)
+		{
+			if (currentPosition < m_chunkReserveFileSize)
+			{
+				SetFilePointer(currentPosition, FILE_BEGIN);
+				SetEndOfFile(m_hFile);
+			}
+		}
+
+		if (!CloseHandle(m_hFile))
+		{
+			LogDebug(L"FileWriter: CloseFile(), CloseHandle(m_hFile) failed, m_hFile 0x%x", m_hFile);
+		}
+		m_hFile = INVALID_HANDLE_VALUE; // Invalidate the file
+
+		// if (m_pFileName)
+		// {
+		//   LogDebug(L"FileWriter: CloseFile() : %s", m_pFileName);			  
+		// }
 	}
 
 	return S_OK;
@@ -238,7 +238,7 @@ HRESULT FileWriter::WriteWithRetry(PBYTE pbData, ULONG lDataLength, int retries)
 	if (m_hFile == INVALID_HANDLE_VALUE)
 		return S_FALSE;
 
-  __int64 currentPosition = GetFilePointer();
+	__int64 currentPosition = GetFilePointer();
 
 	if (m_bChunkReserve)
 	{
@@ -256,55 +256,55 @@ HRESULT FileWriter::WriteWithRetry(PBYTE pbData, ULONG lDataLength, int retries)
 			DWORD dwPtr = SetFilePointer(currentPosition, FILE_BEGIN);
 			if (dwPtr == INVALID_SET_FILE_POINTER)
 			{
-        LogDebug(L"FileWriter: Write() SetFilePointer() error, file %s: pointer %d, hr: %d", m_pFileName, currentPosition, dwPtr);			  
+				LogDebug(L"FileWriter: Write() SetFilePointer() error, file %s: pointer %d, hr: %d", m_pFileName, currentPosition, dwPtr);
 			}
 		}
 	}
 
 	DWORD written = 0;
-  
-  for (int retryCnt = 0; retryCnt <= retries; retryCnt++)
-  {
-  	written = 0;
-	  hr = WriteFile(m_hFile, (PVOID)pbData, (DWORD)lDataLength, &written, NULL);
-  	if (hr && (written == (DWORD)lDataLength))
-    {
-      if (retryCnt > 0)
-      {
-        LogDebug(L"FileWriter: Write() retry, file %s: retries %d", m_pFileName, retryCnt);
-      }
-      m_bWriteFailed = FALSE;
-	    return S_OK;
-    }
-    else if (retries == 0)
-    {
-      break;
-    }
-    
-    Sleep(50);
-	  DWORD dwPtr = SetFilePointer(currentPosition, FILE_BEGIN);
+
+	for (int retryCnt = 0; retryCnt <= retries; retryCnt++)
+	{
+		written = 0;
+		hr = WriteFile(m_hFile, (PVOID)pbData, (DWORD)lDataLength, &written, NULL);
+		if (hr && (written == (DWORD)lDataLength))
+		{
+			if (retryCnt > 0)
+			{
+				LogDebug(L"FileWriter: Write() retry, file %s: retries %d", m_pFileName, retryCnt);
+			}
+			m_bWriteFailed = FALSE;
+			return S_OK;
+		}
+		else if (retries == 0)
+		{
+			break;
+		}
+
+		Sleep(50);
+		DWORD dwPtr = SetFilePointer(currentPosition, FILE_BEGIN);
 		if (dwPtr == INVALID_SET_FILE_POINTER)
 		{
-      LogDebug(L"FileWriter: Write() retry, SetFilePointer() error, file %s: pointer %d, hr: %d", m_pFileName, currentPosition, dwPtr);			  
-		}		
-  }
+			LogDebug(L"FileWriter: Write() retry, SetFilePointer() error, file %s: pointer %d, hr: %d", m_pFileName, currentPosition, dwPtr);
+		}
+	}
 
-  //Failed to write after retries
-  if (!m_bWriteFailed) //Only log the first failure in a series...
-  {
-    LogDebug(L"FileWriter: Error writing to file %s: written %d of expected %d bytes, hr: %d", m_pFileName, written, lDataLength, hr);
-  }    
-  m_bWriteFailed = TRUE;
-  
-  return S_FALSE;
+	//Failed to write after retries
+	if (!m_bWriteFailed) //Only log the first failure in a series...
+	{
+		LogDebug(L"FileWriter: Error writing to file %s: written %d of expected %d bytes, hr: %d", m_pFileName, written, lDataLength, hr);
+	}
+	m_bWriteFailed = TRUE;
+
+	return S_FALSE;
 }
 
-void FileWriter::SetChunkReserve( __int64 chunkReserveSize, __int64 maxFileSize)
+void FileWriter::SetChunkReserve(__int64 chunkReserveSize, __int64 maxFileSize)
 {
 	m_bChunkReserve = (chunkReserveSize > 0);
-	
-  LogDebug(L"FileWriter: SetChunkReserve(), chunkReserveSize: %I64d, maxFileSize: %I64d, m_bChunkReserve: %d", chunkReserveSize, maxFileSize, m_bChunkReserve);		
-  	  
+
+	LogDebug(L"FileWriter: SetChunkReserve(), chunkReserveSize: %I64d, maxFileSize: %I64d, m_bChunkReserve: %d", chunkReserveSize, maxFileSize, m_bChunkReserve);
+
 	if (m_bChunkReserve)
 	{
 		m_chunkReserveSize = chunkReserveSize;
@@ -312,10 +312,10 @@ void FileWriter::SetChunkReserve( __int64 chunkReserveSize, __int64 maxFileSize)
 	}
 	else
 	{
-	  m_chunkReserveSize = 2000000;
+		m_chunkReserveSize = 2000000;
 		m_chunkReserveFileSize = 0;
 	}
-	
+
 	m_maxFileSize = maxFileSize;
 }
 
