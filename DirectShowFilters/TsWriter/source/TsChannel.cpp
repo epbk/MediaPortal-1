@@ -27,18 +27,21 @@
 #include <initguid.h>
 #include <shlobj.h>
 #include "TsChannel.h"
+#include "CTsBufferQueue.h"
 
 extern void LogDebug(const char* fmt, ...);
 
 CTsChannel::CTsChannel(LPUNKNOWN pUnk, HRESULT* phr, int id)
 {
 	m_id = id;
+	m_BufferQueue = new CTsBufferQueue();
 	m_pVideoAnalyzer = new CVideoAnalyzer(pUnk, phr);
 	m_pPmtGrabber = new CPmtGrabber(pUnk, phr);
-	m_pRecorder = new CDiskRecorder(RecordingMode::Recording);
-	m_pTimeShifting = new CDiskRecorder(RecordingMode::TimeShift);
+	m_pRecorder = new CDiskRecorder(RecordingMode::Recording, m_BufferQueue);
+	m_pTimeShifting = new CDiskRecorder(RecordingMode::TimeShift, m_BufferQueue);
 	m_pTeletextGrabber = new CTeletextGrabber(pUnk, phr);
 	m_pCaGrabber = new CCaGrabber(pUnk, phr);
+	m_CardType = MpCardType::CardTypeUnknown;
 }
 
 CTsChannel::~CTsChannel(void)
@@ -79,6 +82,12 @@ CTsChannel::~CTsChannel(void)
 		delete m_pCaGrabber;
 		m_pCaGrabber = NULL;
 	}
+	if (m_BufferQueue != NULL)
+	{
+		delete m_BufferQueue;
+		m_BufferQueue == NULL;
+	}
+
 	LogDebug("del done...");
 }
 
@@ -92,9 +101,38 @@ void CTsChannel::OnTsPacket(byte* tsPacket)
 		m_pTimeShifting->OnTsPacket(tsPacket);
 		m_pTeletextGrabber->OnTsPacket(tsPacket);
 		m_pCaGrabber->OnTsPacket(tsPacket);
+
+		if (!m_BufferQueue->GetClosed())
+		{
+			if (m_CardType == MpCardType::CardTypeDvbIP)
+			{
+				//Prebuffer is needed to avoid loosing packets at begining of stream(I-Frame)(for IPTV)
+				//Prebuffer packet until either timeshifting or recording call prebubuffer to read and close
+				CTsHeader header(tsPacket);
+				if (header.Pid != 0x1fff && header.SyncByte == TS_PACKET_SYNC && !header.TransportError)
+				{
+					if (m_BufferQueue->GetWritten() < TS_CHANNEL_MAX_PREBUFFER_SIZE)
+						m_BufferQueue->Enque(tsPacket);
+					else
+					{
+						LogDebug("CTsChannel::OnTsPacket Prebuffer is full. Disabled. Written: %i", m_BufferQueue->GetWritten());
+						m_BufferQueue->Close();
+					}
+				}
+			}
+			else
+				m_BufferQueue->Close(); //use prebuffering for IPTV stream only
+		}
 	}
 	catch (...)
 	{
 		LogDebug("exception in AnalyzeTsPacket");
 	}
+}
+
+void CTsChannel::SetCardType(MpCardType cardType)
+{
+	m_CardType = cardType;
+	m_pRecorder->SetCardType(cardType);
+	m_pTimeShifting->SetCardType(cardType);
 }

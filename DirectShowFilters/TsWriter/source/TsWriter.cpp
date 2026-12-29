@@ -1189,3 +1189,12 @@ STDMETHODIMP CMpTs::TimeShiftSetChannelType(int handle, int channelType)
 	pChannel->m_pTimeShifting->SetChannelType(channelType);
 	return S_OK;
 }
+STDMETHODIMP CMpTs::SetCardType(int handle, int iCardType)
+{
+	CAutoLock lock(&m_channelLock);
+	CTsChannel* pChannel = GetTsChannel(handle);
+	if (pChannel == NULL)
+		return S_OK;
+	pChannel->SetCardType((MpCardType)iCardType);
+	return S_OK;
+}

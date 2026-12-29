@@ -27,8 +27,11 @@
 #include "DiskRecorder.h"
 #include "teletextgrabber.h"
 #include "cagrabber.h"
+#include "CTsBufferQueue.h"
 
  // {C564CEB9-FC77-4776-8CB8-96DD87624161}
+
+#define TS_CHANNEL_MAX_PREBUFFER_SIZE (1024 * 1024 * 4)
 
 class CTsChannel
 {
@@ -36,6 +39,7 @@ public:
 	CTsChannel(LPUNKNOWN pUnk, HRESULT* phr, int id);
 	virtual ~CTsChannel(void);
 	void OnTsPacket(byte* tsPacket);
+	void SetCardType(MpCardType cardType);
 	int Handle()
 	{
 		return m_id;
@@ -48,4 +52,6 @@ public:
 	CTeletextGrabber* m_pTeletextGrabber;
 	CCaGrabber* m_pCaGrabber;
 	int m_id;
+	CTsBufferQueue* m_BufferQueue;
+	MpCardType m_CardType;
 };

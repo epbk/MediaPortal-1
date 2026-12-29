@@ -93,6 +93,7 @@ DECLARE_INTERFACE_(ITSFilter, IUnknown)
       int* TsDiscontinuity, int* recordingDiscontinuity)PURE;
   
     STDMETHOD(TimeShiftSetChannelType)(THIS_ int handle, int channelType)PURE;
+	STDMETHOD(SetCardType)(THIS_ int handle, int iCardType)PURE;
 };
 
 // Main filter object
@@ -232,6 +233,8 @@ public:
       int* TsDiscontinuity, int* recordingDiscontinuity);
 
 		STDMETHODIMP TimeShiftSetChannelType(int handle, int channelType);
+
+	STDMETHODIMP SetCardType(int handle, int iCardType);
 
     CMpTs(LPUNKNOWN pUnk, HRESULT *phr);
     ~CMpTs();

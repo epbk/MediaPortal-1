@@ -32,6 +32,7 @@
 #include "pmtparser.h"
 #include "..\..\shared\dvbutil.h"
 #include "..\..\shared\section.h"
+#include "CTsBufferQueue.h"
 
 #define TS_PACKET_SIZE	188
 
@@ -79,7 +80,7 @@ extern void LogDebug(const wchar_t* fmt, ...);
 //*******************************************************************
 //* ctor
 //*******************************************************************
-CDiskRecorder::CDiskRecorder(RecordingMode mode)
+CDiskRecorder::CDiskRecorder(RecordingMode mode, CTsBufferQueue* buffer)
 {
 	m_recordingMode = mode;
 	m_bPaused = FALSE;
@@ -104,13 +105,15 @@ CDiskRecorder::CDiskRecorder(RecordingMode mode)
 	m_iPatVersion = 0;
 	m_iPmtVersion = 0;
 	m_eChannelType = TV;
-
+	m_CardType = CardTypeUnknown;
 
 	m_TsPacketCount = 0;
 	m_bClearTsQueue = false;
 	m_pPmtParser = new CPmtParser();
 	m_pVideoAudioObserver = NULL;
 	m_mapLastPtsDts.clear();
+
+	m_BufferQueue = buffer;
 
 	//	Populate the throttle
 	m_iThrottleBufferSizes[0] = 2;		//	2 total
@@ -166,7 +169,7 @@ void CDiskRecorder::SetChannelType(int channelType)
 {
 	CEnterCriticalSection enter(m_section);
 
-	LogDebug("CDiskRecorder::SetChannelType() - Channel type is %d", channelType);
+	WriteLog("::SetChannelType() - Channel type is %d", channelType);
 
 	try
 	{
@@ -189,7 +192,9 @@ void CDiskRecorder::SetFileNameW(wchar_t* pwszFileName)
 	CEnterCriticalSection enter(m_section);
 	try
 	{
-		m_iPacketCounter = 0;
+		m_bFakePatPmtRequest = false;
+		m_FakePcrPatPmtDelta = 0;
+		m_FakePcrPatPmtTimeStamp = 0;
 		m_iPmtPid = -1;
 		m_iOriginalPcrPid = -1;
 		m_iFakePcrPid = DR_FAKE_PCR_PID;
@@ -244,7 +249,9 @@ bool CDiskRecorder::Start()
 		m_bDetermineNewStartPcr = false;
 		m_bStartPcrFound = false;
 		m_mapLastPtsDts.clear();
-		m_iPacketCounter = 0;
+		m_bFakePatPmtRequest = false;
+		m_FakePcrPatPmtDelta = 0;
+		m_FakePcrPatPmtTimeStamp = 0;
 		WriteLog(L"Start '%s'", m_wszFileName);
 		m_bRunning = true;
 		m_bPaused = FALSE;
@@ -334,7 +341,9 @@ void CDiskRecorder::Reset()
 		DR_FAKE_AUDIO_PID = 0x40;
 		DR_FAKE_SUBTITLE_PID = 0x50;
 		m_iFakePcrPid = DR_FAKE_PCR_PID;
-		m_iPacketCounter = 0;
+		m_bFakePatPmtRequest = false;
+		m_FakePcrPatPmtDelta = 0;
+		m_FakePcrPatPmtTimeStamp = 0;
 		m_bPaused = FALSE;
 		m_mapLastPtsDts.clear();
 		m_iTsContinuityCounter = 0;
@@ -464,14 +473,20 @@ void CDiskRecorder::GetTotalBytes(int* packetsProcessed)
 	(*packetsProcessed) = m_TsPacketCount;
 }
 
+bool CDiskRecorder::CanReceive(void)
+{ 
+	return m_iOriginalPcrPid > 0 && m_vecPids.size() > 0 && m_iPmtPid > 0;
+}
+
 void CDiskRecorder::OnTsPacket(byte* tsPacket)
 {
-	if (m_bPaused) 
-		return;
-
-	if (m_bRunning)
+	if (!m_bPaused && m_bRunning)
 	{
 		CEnterCriticalSection enter(m_section);
+
+		if (!CanReceive())
+			return;
+
 		CTsHeader header(tsPacket);
 
 		if (header.Pid == 0x1fff)
@@ -482,6 +497,21 @@ void CDiskRecorder::OnTsPacket(byte* tsPacket)
 
 		if (header.TransportError)
 			return;
+
+		//If we have some data in prebuffer, then read them all
+		if (!m_BufferQueue->GetClosed())
+		{
+			WriteLog("::OnTsPacket() Release prebuffer. Written: %i", m_BufferQueue->GetWritten());
+			byte* p = m_BufferQueue->Deque();
+			while (p)
+			{
+				WriteTs(p);
+				p = m_BufferQueue->Deque();
+			}
+
+			//Close the prebuffer
+			m_BufferQueue->Close();
+		}
 
 		WriteTs(tsPacket);
 	}
@@ -744,6 +774,7 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 		pi.NPktQ = 0;
 		pi.ccPrev = 255;
 		pi.seenStart = false;
+		pi.WriteToOutput = false;
 		pi.fakePid = -1;
 		pi.elementaryPid = pidInfo.elementaryPid;
 		pi.streamType = pidInfo.streamType;
@@ -758,8 +789,8 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 			pi.fakePid = DR_FAKE_AUDIO_PID;
 			DR_FAKE_AUDIO_PID++;
 			m_vecPids.push_back(pi);
-			WriteLog("add audio stream pid: 0x%x fake pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d", 
-				pidInfo.elementaryPid, pi.fakePid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize);
+			WriteLog("add audio stream pid: 0x%x fake pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d format identifier: 0x%08X",
+				pidInfo.elementaryPid, pi.fakePid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize, pidInfo.formatIdentifier);
 		}
 		else if (pidInfo.streamType == SERVICE_TYPE_VIDEO_MPEG1 ||
 			pidInfo.streamType == SERVICE_TYPE_VIDEO_MPEG2 ||
@@ -776,9 +807,10 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 			WriteLog("add video stream pid: 0x%x fake pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d", 
 				pidInfo.elementaryPid, pi.fakePid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize);
 		}
-		if (pidInfo.logicalStreamType == DESCRIPTOR_DVB_TELETEXT)
+		else if (pidInfo.logicalStreamType == DESCRIPTOR_DVB_TELETEXT)
 		{
 			pi.fakePid = DR_FAKE_TELETEXT_PID;
+			pi.WriteToOutput = true;
 			DR_FAKE_TELETEXT_PID++;
 			m_vecPids.push_back(pi);
 			WriteLog("add teletext stream pid: 0x%x fake pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d", 
@@ -797,8 +829,14 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 			m_iFakePcrPid = pi.fakePid;
 	}
 	else
-		WriteLog("stream rejected - pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d", 
-			pidInfo.elementaryPid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize);
+		WriteLog("stream rejected - pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d format identifier: 0x%08X",
+			pidInfo.elementaryPid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize, pidInfo.formatIdentifier);
+}
+
+void CDiskRecorder::SetCardType(MpCardType cardType)
+{
+	m_CardType = cardType;
+	WriteLog(L"set card type: %i", cardType);
 }
 
 
@@ -907,10 +945,10 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 	{
 		m_TsPacketCount++;
 
-		if (m_TsPacketCount < IGNORE_AFTER_TUNE) 
+		if (m_CardType != MpCardType::CardTypeDvbIP && m_TsPacketCount < IGNORE_AFTER_TUNE)
 			return;
 
-		if (m_iOriginalPcrPid < 0 || m_vecPids.size() == 0 || m_iPmtPid < 0) 
+		if (!CanReceive())
 			return;
 
 		m_tsHeader.Decode(tsPacket);
@@ -932,11 +970,14 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 			return;
 		}
 
-		if (m_iPacketCounter >= 100)
+		ULONGLONG ts = GetTickCount64(); //ms
+		if (m_bFakePatPmtRequest || (m_FakePcrPatPmtTimeStamp > 0 && ts - m_FakePcrPatPmtTimeStamp >= 200))
 		{
 			WriteFakePAT();
 			WriteFakePMT();
-			m_iPacketCounter = 0;
+			m_FakePcrPatPmtDelta = 0;
+			m_bFakePatPmtRequest = false;
+			m_FakePcrPatPmtTimeStamp = ts;
 		}
 
 		int iPayLoadUnitStart = 0;
@@ -951,7 +992,7 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 			if (m_tsHeader.Pid == info.elementaryPid)
 			{
 				if (m_tsHeader.AdaptionFieldLength && (tsPacket[5] & 0x80))
-					LogDebug("Recorder:Pid 0x%x : Discontinuity header bit set!", m_tsHeader.Pid);
+					LogDebug("Recorder:Pid 0x%x : Discontinuity header bit set! Packet: #%u", m_tsHeader.Pid, m_TsPacketCount);
 				if (info.ccPrev != 255)
 				{
 					// Do not check 1st packet after channel change.
@@ -978,14 +1019,14 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 							}
 							else
 			  */
-							LogDebug("Recorder:Pid 0x%x Continuity error... %x ( prev %x ) - bad signal?", m_tsHeader.Pid, m_tsHeader.ContinuityCounter, info.ccPrev);
+							LogDebug("Recorder:Pid 0x%x Continuity error... %x ( prev %x ) - bad signal? Packet: #%u", m_tsHeader.Pid, m_tsHeader.ContinuityCounter, info.ccPrev, m_TsPacketCount);
 						}
 					}
 					else
 					{
 						// Check Ts packet continuity without payload.
 						if (m_tsHeader.ContinuityCounter != info.ccPrev)
-							LogDebug("Recorder:Pid 0x%x , No PayLoad, Continuity Counter should be the same ! %x ( prev %x )", m_tsHeader.Pid, m_tsHeader.ContinuityCounter, info.ccPrev);
+							LogDebug("Recorder:Pid 0x%x , No PayLoad, Continuity Counter should be the same ! %x ( prev %x ) Packet: #%u", m_tsHeader.Pid, m_tsHeader.ContinuityCounter, info.ccPrev, m_TsPacketCount);
 					}
 				}
 				info.ccPrev = m_tsHeader.ContinuityCounter;
@@ -1006,7 +1047,7 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 						{
 							info.seenStart = true;
 							m_AudioOrVideoSeen = true;
-							WriteLog("start of video detected");
+							WriteLog("start of video detected. Packet: #%u", m_TsPacketCount);
 							if (m_pVideoAudioObserver) 
 								m_pVideoAudioObserver->OnNotify(PidType::Video);
 						}
@@ -1026,7 +1067,7 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 						{
 							info.seenStart = true;
 							m_AudioOrVideoSeen = true;
-							WriteLog("start of audio detected");
+							WriteLog("start of audio detected. Packet: #%u", m_TsPacketCount);
 							if (m_pVideoAudioObserver) 
 								m_pVideoAudioObserver->OnNotify(PidType::Audio);
 						}
@@ -1070,6 +1111,12 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 				{
 					// Overwrite the PCR timestamp.
 					PatchPcr(info.m_Pkt, m_tsHeader);
+
+					if (!info.WriteToOutput && m_bStartPcrFound)
+					{
+						info.WriteToOutput = true;
+						WriteLog("::WriteTs() WriteToOutput enabled for pid: %i, PCR: %llu, Packet: #%u", m_tsHeader.Pid, m_PcrCompensationBase, m_TsPacketCount);
+					}
 				}
 				// Edge case: undesirable PCR timestamps.
 				else if (info.fakePid == m_iFakePcrPid && m_tsHeader.HasAdaptionField && m_tsHeader.AdaptionFieldLength >= 7 
@@ -1108,7 +1155,8 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 					if (info.seenStart && (iPayLoadUnitStart || info.NPktQ))
 					{
 						int i = 0;
-						switch (GetPesHeader(info.m_Pkt, m_tsHeader, info))
+						int iResult = GetPesHeader(info.m_Pkt, m_tsHeader, info);
+						switch (iResult)
 						{
 						case 2:	// Not enough data.
 							break;    // Wait for the next TS packet.
@@ -1116,17 +1164,29 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 							PatchPtsDts(info.PesHeader, m_tsHeader, info);
 							UpdatePesHeader(info);
 						case 0: //No PTS-DTS
-							do
+							if (iResult == 0 && !info.WriteToOutput && iPayLoadUnitStart) //e.g. TELETEXT
 							{
-								Write(&info.TsPktQ[i++][0], 188);
-								m_iPacketCounter++;
-							} while (--info.NPktQ);
+								info.WriteToOutput = true;
+								WriteLog("::WriteTs() No PTS/DTS. WriteToOutput enabled for pid: %i, Packet: #%u", m_tsHeader.Pid, m_TsPacketCount);
+							}
+
+							if (info.WriteToOutput)
+							{
+								do
+								{
+									Write(&info.TsPktQ[i++][0], 188);
+									//m_iPacketCounter++;
+
+								} while (--info.NPktQ);
+							}
+							else
+								info.NPktQ = 0; //discard
 						}
 					}
 					else
 					{
 						Write(info.m_Pkt, 188);
-						m_iPacketCounter++;
+						//m_iPacketCounter++;
 					}
 				}
 				return;
@@ -1152,7 +1212,7 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 			if (!m_bDetermineNewStartPcr && m_bStartPcrFound)
 			{
 				Write(pkt, 188);
-				m_iPacketCounter++;
+				//m_iPacketCounter++;
 			}
 			return;
 		}
@@ -1337,7 +1397,7 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 
 	CPcr pcrNew = m_adaptionField.Pcr;
 
-	DWORD dwTimeStamp = GetTickCount();                 // try to have an idea of elapsed time from previous PCR ( used for long delays )
+	ULONGLONG dwTimeStamp = GetTickCount64(); // try to have an idea of elapsed time from previous PCR ( used for long delays )
 	__int64 tsDelta = ((__int64)(dwTimeStamp - m_prevTimeStamp)) * 90 /*KHz*/;
 
 	if (m_bStartPcrFound == false)                      // Tv or recording turned on. !
@@ -1346,12 +1406,24 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 		m_bStartPcrFound = true;
 		m_JumpInProgress = 0;
 		m_PcrSpeed = 4500;															// Should start with a non stupid value, common value seems 6~50 mS ( 540~4500 ).
+		m_PcrCompensationBase = pcrNew.PcrReferenceBase; //remember PCR reference
 		m_PcrCompensation = (0x000000LL - (__int64)pcrNew.PcrReferenceBase) & 0x1FFFFFFFFLL;  // Compensation to apply ( Expected fake PCR start - current PCR ) always modulo 33 bits.
 		m_prevPcr = pcrNew;
 
+		//Reset write flag in all pids
+		ivecPidInfo2 it = m_vecPids.begin();
+		while (it != m_vecPids.end())
+		{
+			PidInfo2& info = *it;
+			info.WriteToOutput = false;
+			++it;
+		}
+
 		WriteFakePAT();
 		WriteFakePMT();
-		m_iPacketCounter = 0;
+		m_bFakePatPmtRequest = false;
+		m_FakePcrPatPmtDelta = 0;
+		m_FakePcrPatPmtTimeStamp = dwTimeStamp;
 
 		wr = verbose;
 		{                       // Info.
@@ -1377,7 +1449,9 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 
 			WriteFakePAT();
 			WriteFakePMT();
-			m_iPacketCounter = 0;
+			m_bFakePatPmtRequest = false;
+			m_FakePcrPatPmtDelta = 0;
+			m_FakePcrPatPmtTimeStamp = dwTimeStamp;
 
 			wr = verbose;
 			{                       // Info.
@@ -1481,6 +1555,8 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 							wjump = verbose;
 						}
 					}
+
+					m_bFakePatPmtRequest = true;
 				}
 				else
 				{
@@ -1491,6 +1567,11 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 					}
 					m_JumpInProgress = 0;                                                        // Normal.
 					m_prevPcr = pcrNew;
+
+					//Make PAT+PMT request after each 200ms
+					m_FakePcrPatPmtDelta += pcrDelta;
+					if (m_FakePcrPatPmtDelta >= 18000) //base = 90kHz
+						m_bFakePatPmtRequest = true;
 				}
 			}
 		}
@@ -1518,7 +1599,7 @@ void CDiskRecorder::PatchPcr(byte* tsPacket, CTsHeader& header)
 
 void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pidInfo)
 {
-	DWORD TimeStamp = GetTickCount();
+	ULONGLONG lTimeStamp = GetTickCount64();
 
 	if (tsPacket[0] != 0 || tsPacket[1] != 0 || tsPacket[2] != 1) 
 		return;
@@ -1526,6 +1607,7 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 	byte* pesHeader = tsPacket;
 	CPcr pts;
 	CPcr dts;
+	bool bBeforePcrRef = false;
 	if (!CPcr::DecodeFromPesHeader(pesHeader, 0, pts, dts))
 	{
 		WriteLog("No PTS-DTS to decode, should not be detected here ! ");
@@ -1563,7 +1645,7 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 		if (it->m_prevPts != -1)
 		{
 			__int64 dt = EcPcrTime(pts.PcrReferenceBase, it->m_prevPts);
-			__int64 dt2 = ((__int64)(TimeStamp - it->m_prevPtsTimeStamp)) * 90 /*KHz*/;
+			__int64 dt2 = ((__int64)(lTimeStamp - it->m_prevPtsTimeStamp)) * 90 /*KHz*/;
 			__int64 dt3 = dt2 - dt;
 			//Remove verbosity if (((dt3 < -30000LL) || (dt3 > 30000LL)) && (((pidInfo.fakePid & 0xFF0)==DR_FAKE_VIDEO_PID) || ((pidInfo.fakePid & 0xFF0)==DR_FAKE_AUDIO_PID)))      
 			//Remove verbosity			{
@@ -1573,6 +1655,9 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 		}
 
 		it->m_prevPts = pts.PcrReferenceBase;
+
+		if (pts.PcrReferenceBase < m_PcrCompensationBase)
+			bBeforePcrRef = true;
 
 		__int64 ptsPatched = (pts.PcrReferenceBase + m_PcrCompensation /*it->m_PtsCompensation*/) & 0x1FFFFFFFFLL;
 
@@ -1591,14 +1676,14 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 		ptsPatched >>= 8;
 		pesHeader[9] = (byte)(((ptsPatched & 7) << 1) + (pesHeader[9] & 0xF1));
 
-		it->m_prevPtsTimeStamp = TimeStamp;
+		it->m_prevPtsTimeStamp = lTimeStamp;
 
 		if (dts.IsValid)
 		{
 			if (it->m_prevDts != -1)
 			{
 				__int64 dt = EcPcrTime(dts.PcrReferenceBase, it->m_prevDts);
-				__int64 dt2 = ((__int64)(TimeStamp - it->m_prevPtsTimeStamp)) * 90 /*KHz*/;
+				__int64 dt2 = ((__int64)(lTimeStamp - it->m_prevPtsTimeStamp)) * 90 /*KHz*/;
 				__int64 dt3 = dt2 - dt;
 				//Remove verbosity				if (((dt3 < -30000LL) || (dt3 > 30000LL)) && (((pidInfo.fakePid & 0xFF0)==DR_FAKE_VIDEO_PID) || ((pidInfo.fakePid & 0xFF0)==DR_FAKE_AUDIO_PID)))           
 				//Remove verbosity				{
@@ -1608,6 +1693,10 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 			}
 
 			it->m_prevPts = dts.PcrReferenceBase;
+
+			if (dts.PcrReferenceBase < m_PcrCompensationBase)
+				bBeforePcrRef = true;
+
 			__int64 dtsPatched = (dts.PcrReferenceBase + m_PcrCompensation /*it->m_DtsCompensation*/) & 0x1FFFFFFFFLL;
 
 			//      WriteLog(" 14- %x 16- %x 18 %x",pesHeader[14] & 0xF1,pesHeader[16] & 0x01,pesHeader[18] & 0x01) ;
@@ -1625,7 +1714,15 @@ void CDiskRecorder::PatchPtsDts(byte* tsPacket, CTsHeader& header, PidInfo2& pid
 			dtsPatched >>= 8;
 			pesHeader[14] = (byte)(((dtsPatched & 7) << 1) + (pesHeader[14] & 0xF1));
 
-			it->m_prevDtsTimeStamp = TimeStamp;
+			it->m_prevDtsTimeStamp = lTimeStamp;
+		}
+
+		//Enable PID for writing(only if both PTS and DTS are not older than PCR compensation reference base)
+		if (!pidInfo.WriteToOutput && !bBeforePcrRef)
+		{
+			pidInfo.WriteToOutput = true;
+
+			WriteLog("::PatchPtsDts() WriteToOutput enabled for pid: %i, PTS: %llu", it->m_Pid, pts.PcrReferenceBase);
 		}
 	}
 }

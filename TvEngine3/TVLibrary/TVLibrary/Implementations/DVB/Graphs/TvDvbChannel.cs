@@ -167,7 +167,7 @@ namespace TvLibrary.Implementations.DVB
     /// <param name="subChannelId">The subchannel id</param>
     /// <param name="channel">The corresponding channel</param>
     public TvDvbChannel(IFilterGraph2 graphBuilder, ConditionalAccess ca, MDPlugs mdplugs, IBaseFilter tif,
-                        IBaseFilter tsWriter, int subChannelId, IChannel channel)
+                        IBaseFilter tsWriter, int subChannelId, IChannel channel, CardType cardType)
     {
       _cancelled = false;
       _listenCA = false;
@@ -186,6 +186,7 @@ namespace TvLibrary.Implementations.DVB
       _subChannelIndex = -1;
       _tsFilterInterface = (ITsFilter)tsWriter;
       _tsFilterInterface.AddChannel(ref _subChannelIndex);
+      _tsFilterInterface.SetCardType(_subChannelIndex, (int)cardType);
 
       Log.Log.WriteFile("TvDvbChannel ctor new subchIndex:{0}", _subChannelIndex);
 

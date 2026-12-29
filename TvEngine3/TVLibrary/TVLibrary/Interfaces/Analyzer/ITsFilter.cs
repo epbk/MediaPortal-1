@@ -365,5 +365,8 @@ namespace TvLibrary.Interfaces.Analyzer
     /// <returns></returns>
     [PreserveSig]
     int TimeShiftSetChannelType(int handle, int channelType);
+
+    [PreserveSig]
+    int SetCardType(int handle, int iCardType);
   }
 }

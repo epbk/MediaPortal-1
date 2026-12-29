@@ -30,6 +30,8 @@
 #include "PmtParser.h"
 #include <vector>
 #include <map>
+#include "CTsBufferQueue.h"
+
 using namespace std;
 using namespace Mediaportal;
 
@@ -60,12 +62,24 @@ enum MpChannelType
 	Radio = 1,
 };
 
+enum MpCardType
+{
+	CardTypeAnalog = 0,
+	CardTypeDvbS = 1,
+	CardTypeDvbT = 2,
+	CardTypeDvbC = 3,
+	CardTypeAtsc = 4,
+	CardTypeRadioWebStream = 5,
+	CardTypeDvbIP = 6,
+	CardTypeUnknown = 7
+};
+
 typedef struct stLastPtsDtsRecord
 {
 	__int64 m_prevPts;
 	__int64 m_prevDts;
-	DWORD   m_prevPtsTimeStamp;
-	DWORD   m_prevDtsTimeStamp;
+	ULONGLONG   m_prevPtsTimeStamp;
+	ULONGLONG   m_prevDtsTimeStamp;
 	__int64 m_PtsCompensation;
 	__int64 m_DtsCompensation;
 	int m_Pid;
@@ -80,7 +94,7 @@ public:
 class CDiskRecorder : public IFileWriter
 {
 public:
-	CDiskRecorder(RecordingMode mode);
+	CDiskRecorder(RecordingMode mode, CTsBufferQueue* buffer);
 	~CDiskRecorder(void);
 
 	void SetFileNameW(wchar_t* pwszFileName);
@@ -92,6 +106,7 @@ public:
 
 	void GetRecordingMode(int* mode);
 	void SetPmtPid(int pmtPid, int serviceId, byte* pmtData, int pmtLength);
+	void SetCardType(MpCardType cardType);
 
 	// Only needed for timeshifting
 	void SetVideoAudioObserver(IVideoAudioObserver* callback);
@@ -124,6 +139,7 @@ private:
 	void WriteFakePMT();
 	void AdjustThrottle();
 	void ResetThrottle(bool logging);
+	bool CanReceive(void);
 
 	__int64 EcPcrTime(__int64 New, __int64 Prev);
 	void PatchPcr(byte* tsPacket, CTsHeader& header);
@@ -150,7 +166,9 @@ private:
 	BOOL			m_bPaused;
 	bool			m_bDetermineNewStartPcr;
 	bool			m_bStartPcrFound;
-	int				m_iPacketCounter;
+	bool            m_bFakePatPmtRequest;
+	__int64			m_FakePcrPatPmtDelta;
+	ULONGLONG		m_FakePcrPatPmtTimeStamp;
 	int				m_iPatVersion;
 	int				m_iPmtVersion;
 	int				m_iPart;
@@ -160,15 +178,17 @@ private:
 	int				m_iWriteBufferThrottle;
 	BOOL			m_bThrottleAtMax;
 	MpChannelType	m_eChannelType;
+	MpCardType		m_CardType;
 	CTsHeader		m_tsHeader;
 	CAdaptionField	m_adaptionField;
 	CPcr			m_prevPcr;
 
 	int				m_JumpInProgress;              // Jump detected, wait confirmation
 	float			m_PcrSpeed;                    // Time average between PCR samples
+	UINT64          m_PcrCompensationBase;			   // Original PCR used for compensation
 	__int64			m_PcrCompensation;             // Compensation from PCR/PTS/DTS to fake PCR/PTS/DTS ( 33 bits offset with PCR resoluion )
 	__int64			m_PcrFutureCompensation;       // Future compensation computed during jump detection.
-	DWORD			m_prevTimeStamp;               // TimeStamp of last PCR patching.
+	ULONGLONG		m_prevTimeStamp;               // TimeStamp of last PCR patching.
 
 	bool			m_bClearTsQueue;
 	unsigned long	m_TsPacketCount;
@@ -177,4 +197,6 @@ private:
 	typedef vector<LastPtsDtsRecord>::iterator imapLastPtsDts;
 
 	IVideoAudioObserver* m_pVideoAudioObserver;
+
+	CTsBufferQueue* m_BufferQueue;
 };

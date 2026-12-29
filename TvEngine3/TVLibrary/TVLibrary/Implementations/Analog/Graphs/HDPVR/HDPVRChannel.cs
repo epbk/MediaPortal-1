@@ -71,6 +71,7 @@ namespace TvLibrary.Implementations.Analog
 
       _tsFilterInterface = (ITsFilter)filterTsWriter;
       _tsFilterInterface.AddChannel(ref _subChannelIndex);
+      _tsFilterInterface.SetCardType(_subChannelIndex, (int)card.CardType);
       _subChannelId = subchannelId;
       _timeshiftFileName = "";
       _recordingFileName = "";

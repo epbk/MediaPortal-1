@@ -31,9 +31,11 @@ public:
 	int fakePid;
 	int streamType;
 	int logicalStreamType;
+	DWORD formatIdentifier;
 	byte rawDescriptorData[1024];
 	int rawDescriptorSize;
 	bool seenStart;
+	bool WriteToOutput;
 	byte TsPktQ[4][188] ;
 	int  NPktQ ;
 	CTsHeader TsHeaderQ[4] ;
