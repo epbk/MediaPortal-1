@@ -586,8 +586,14 @@ HRESULT MultiFileWriter::CleanupFiles()
 	m_currentFileId = 0;
 
 	// Check if .tsbuffer file is being read by something.
-	if (IsFileLocked(m_pTSBufferFileName) == TRUE)
-		return S_OK;
+	int iTimeout = 3000; //3s
+	while (IsFileLocked(m_pTSBufferFileName))
+	{
+		iTimeout -= 200;
+		if (!iTimeout)
+			return S_OK;
+		Sleep(200);
+	}
 
 	std::vector<LPWSTR>::iterator it;
 	for (it = m_tsFileNames.begin() ; it < m_tsFileNames.end() ; it++ )
