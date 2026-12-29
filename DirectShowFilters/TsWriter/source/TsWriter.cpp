@@ -458,6 +458,7 @@ HRESULT CMpTsFilterPin::BreakConnect()
 
 void CMpTsFilterPin::Reset()
 {
+  CPacketSync::Reset();
   LogDebug("CMpTsFilterPin::Reset()");
 }
 
@@ -786,6 +787,7 @@ STDMETHODIMP CMpTs::AddChannel( int* handle)
 	*handle=m_id;
 	m_id++;
   m_vecChannels.push_back(channel);
+  m_pPin->Reset();
   LogDebug("debug: done AddChannel()");
   return S_OK;
 }
