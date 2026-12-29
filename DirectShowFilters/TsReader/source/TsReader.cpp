@@ -1538,32 +1538,8 @@ bool CTsReaderFilter::Seek(CRefTime& seekTime)
 
     LogDebug("CTsReaderFilter:: Rtsp Seek->start client from %f/ %f",startTime,milli);
 
-    // The RTSP server seems to ignore PLAY commands if the stream is already
-    // playing, so we need to be PAUSE'd here.
-    PauseRtspStreaming();
+    PlayRtspStreaming(startTime, ((double)m_duration.Duration().Millisecs()) / 1000.0);
 
-    m_buffer.Clear();
-    m_buffer.Run(true);
-    
-    //start rtsp stream from the seek-time
-  	if (m_rtspClient.Play(startTime, ((double)m_duration.Duration().Millisecs())/1000.0))
-  	{
-      int loop = 0;
-      while (m_buffer.Size() == 0 && loop++ <= 50 ) // lets exit the loop if no data received for 5 secs.
-      {
-        LogDebug("CTsReaderFilter:: Rtsp Seek-->buffer empty, sleep(100ms)");
-        Sleep(100);
-      }
-     
-  	  if (loop >=50)
-  	  {
-        LogDebug("CTsReaderFilter:: Rtsp Seek->Play() aborted, buffer empty");
-  	  }
-  	}
-  	else
-  	{
-      LogDebug("CTsReaderFilter:: Rtsp Seek->Play() failed");
-  	}
     m_bRecording = true; // force a duration update soon..
   }
   return false;
@@ -2846,6 +2822,44 @@ void CTsReaderFilter::PauseRtspStreaming()
   //pause the streaming
   LogDebug("CTsReaderFilter::PauseRtspStreaming() - pause RTSP at %f", (m_seekTime.Millisecs() / 1000.0f));
   m_rtspClient.Pause();
+}
+
+bool CTsReaderFilter::PlayRtspStreaming(double dStart, double dDuration)
+{
+    if (m_fileDuration == NULL)
+    {
+        LogDebug("CTsReaderFilter::PlayRtspStreaming() start: %f, duration: %f", dStart, dDuration);
+
+        // The RTSP server seems to ignore PLAY commands if the stream is already
+        // playing, so we need to be PAUSE'd here.
+        PauseRtspStreaming();
+
+        m_buffer.Clear();
+        m_buffer.Run(true);
+
+        //start rtsp stream from the seek-time
+        if (m_rtspClient.Play(dStart, dDuration))
+        {
+            int iLoop = 0;
+            while (m_buffer.Size() == 0 && iLoop++ <= 50) // lets exit the loop if no data received for 5 secs.
+            {
+                LogDebug("CTsReaderFilter::PlayRtspStreaming() empty, sleep(100ms)");
+                Sleep(100);
+            }
+
+            if (iLoop >= 50)
+                LogDebug("CTsReaderFilter::PlayRtspStreaming() aborted, buffer empty");
+        }
+        else
+        {
+            LogDebug("CTsReaderFilter::PlayRtspStreaming() failed");
+            return false;
+        }
+
+        m_bRecording = true; // force a duration update soon..
+    }
+
+    return true;
 }
 
 

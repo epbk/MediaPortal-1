@@ -1141,12 +1141,15 @@ bool CDeMultiplexer::Start(DWORD timeout)
       //Success !!
       //Move back to beginning of file (or RTSP memory buffer)
       m_filter.SetSeeking(true); //Treat this as a 'seek' operation.
-      m_reader->SetFilePointer(0,FILE_BEGIN);
+      m_reader->SetFilePointer(0,FILE_BEGIN); //not implemented for RTSP
+      bool bResult = m_filter.PlayRtspStreaming(0.0, 0.0); //for RTSP
       //Flushing is delegated to CDeMultiplexer::ThreadProc()
       DelegatedFlush(true, true);
       m_filter.SetSeeking(false);
       m_streamPcr.Reset();
       m_bStarting=false;
+      if (!bResult)
+          return false;
 	    LogDebug("demux:Start() Succeeded : BytesProcessed:%d, DTS/PTS count = %d/%d, GOPts = %d", dwBytesProcessed+BytesRead, m_vidDTScount, m_vidPTScount, m_bUsingGOPtimestamp);
       return true;
     }

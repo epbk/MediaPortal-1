@@ -259,6 +259,7 @@ public:
   void            OnBitRateChanged(int bitrate);
   bool            IsStreaming();
   void            PauseRtspStreaming();
+  bool            PlayRtspStreaming(double dStart, double dDuration);
 
   bool            IsSeeking();
   int             SeekingDone();
