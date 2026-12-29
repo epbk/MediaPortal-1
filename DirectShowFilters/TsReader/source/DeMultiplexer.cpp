@@ -311,7 +311,7 @@ int CDeMultiplexer::GetAudioStreamCount()
   return (int)m_audioStreams.size();
 }
 
-bool CDeMultiplexer::GetAudioStreamType(int stream,CMediaType& pmt, int iPosition)
+bool CDeMultiplexer::GetAudioStreamType(int stream, CMediaType& pmt, int iPosition)
 {
   //LogDebug("GetAudioStreamType() : Stream %d, iPosition %d, audioIsValid %d", stream, iPosition, m_mpegPesParser->basicAudioInfo.isValid);
 
@@ -426,6 +426,17 @@ bool CDeMultiplexer::GetAudioStreamType(int stream,CMediaType& pmt, int iPositio
       pmt.SetFormatType(&FORMAT_WaveFormatEx);
       pmt.SetFormat(LPCMAudioFormat,sizeof(LPCMAudioFormat));
       break;
+
+    case SERVICE_TYPE_PRIVATE_DATA: //AC4
+        pmt.InitMediaType();
+        pmt.SetType(&MEDIATYPE_Audio);
+        pmt.SetSubtype(&MEDIASUBTYPE_DOLBY_AC4);
+        pmt.SetSampleSize(1);
+        pmt.SetTemporalCompression(FALSE);
+        pmt.SetVariableSize();
+        pmt.SetFormatType(&FORMAT_WaveFormatEx);
+        pmt.SetFormat(AC4AudioFormat, sizeof(AC4AudioFormat));
+        break;
   }
   
   //Modify with generated WaveFormatEx, correct channel count and sampling rate if available
@@ -1150,7 +1161,7 @@ bool CDeMultiplexer::Start(DWORD timeout)
       m_bStarting=false;
       if (!bResult)
           return false;
-	    LogDebug("demux:Start() Succeeded : BytesProcessed:%d, DTS/PTS count = %d/%d, GOPts = %d", dwBytesProcessed+BytesRead, m_vidDTScount, m_vidPTScount, m_bUsingGOPtimestamp);
+	  LogDebug("demux:Start() Succeeded : BytesProcessed:%d, DTS/PTS count = %d/%d, GOPts = %d", dwBytesProcessed+BytesRead, m_vidDTScount, m_vidPTScount, m_bUsingGOPtimestamp);
       return true;
     }
     Sleep(1);
@@ -2138,7 +2149,23 @@ void CDeMultiplexer::FillAudio(CTsHeader& header, byte* tsPacket, int bufferOffs
             }
             
             Cbuf->SetLength(copyLen);            
-          }         
+          }      
+          else if (m_AudioStreamType == SERVICE_TYPE_PRIVATE_DATA)
+          {
+              //AC4
+              if (!m_mpegPesParser->basicAudioInfo.isValid)
+              {
+                  m_mpegPesParser->OnAudioPacket(ps, len, m_AudioStreamType, m_iAudioStream, true);
+                  m_bSetAudioDiscontinuity = true;
+              }
+              while (len--)
+              {
+                  copyLen++;
+                  *p++ = *ps++;   // memcpy could be not safe.
+              }
+
+              Cbuf->SetLength(copyLen);
+          }
           else //other audio types
           {
             if (!m_mpegPesParser->basicAudioInfo.isValid)

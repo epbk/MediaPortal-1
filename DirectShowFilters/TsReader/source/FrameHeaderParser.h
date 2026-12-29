@@ -199,6 +199,14 @@ struct pshdr
 		WORD nChannels;
 	};
 
+	class ac4hdr
+	{
+	public:
+		WORD sync;
+		int nBytesPerSec, nSamplesPerSec;
+		WORD nChannels;
+	};
+
 	class eac3hdr
 	{
 	public:
@@ -500,6 +508,7 @@ public:
 	bool Read(mpahdr& h, int len, bool fAllowV25, CMediaType* pmt = NULL);
 	bool Read(aachdr& h, int len, CMediaType* pmt = NULL);
 	bool Read(ac3hdr& h, int len, CMediaType* pmt = NULL);
+	bool Read(ac4hdr& h, int len, CMediaType* pmt = NULL);
 	bool Read(eac3hdr& h, int len, CMediaType* pmt = NULL);
 	bool Read(dtshdr& h, int len, CMediaType* pmt = NULL);
 	bool Read(lpcmhdr& h, CMediaType* pmt = NULL);

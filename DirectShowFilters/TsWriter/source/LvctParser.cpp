@@ -354,7 +354,8 @@ void CLvctParser::DecodeServiceLocationDescriptor(byte* b, int length, int* vide
           streamType == SERVICE_TYPE_AUDIO_AAC ||
           streamType == SERVICE_TYPE_AUDIO_LATM_AAC ||
           streamType == SERVICE_TYPE_AUDIO_AC3 ||
-          streamType == SERVICE_TYPE_AUDIO_E_AC3)
+          streamType == SERVICE_TYPE_AUDIO_E_AC3 ||
+          streamType == SERVICE_TYPE_AUDIO_DD_PLUS)
       {
         (*audioStreamCount)++;
       }

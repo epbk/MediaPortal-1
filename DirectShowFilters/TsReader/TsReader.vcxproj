@@ -331,6 +331,7 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="source\AC4Parser.cpp" />
     <ClCompile Include="source\AudioPin.cpp" />
     <ClCompile Include="source\Buffer.cpp" />
     <ClCompile Include="source\ChannelInfo.cpp" />
@@ -367,6 +368,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\alloctracing.h" />
+    <ClInclude Include="source\AC4Parser.h" />
     <ClInclude Include="source\AudioPin.h" />
     <ClInclude Include="source\Buffer.h" />
     <ClInclude Include="source\DeMultiplexer.h" />

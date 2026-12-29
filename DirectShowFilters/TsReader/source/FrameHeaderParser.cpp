@@ -32,6 +32,7 @@
 #include "GolombBuffer.h"
 #include "mediaformats.h"
 #include <wmcodecdsp.h>
+#include "AC4Parser.h"
 
 // For more details for memory leak detection see the alloctracing.h header
 #include "..\..\alloctracing.h"
@@ -740,6 +741,64 @@ bool CFrameHeaderParser::Read(ac3hdr& h, int len, CMediaType* pmt)
 
 	pmt->majortype = MEDIATYPE_Audio;
 	pmt->subtype = MEDIASUBTYPE_DOLBY_AC3;
+	pmt->formattype = FORMAT_WaveFormatEx;
+	pmt->SetFormat((BYTE*)&wfe, sizeof(wfe));
+
+	return(true);
+}
+
+bool CFrameHeaderParser::Read(ac4hdr& h, int len, CMediaType* pmt)
+{
+	memset(&h, 0, sizeof(h));
+
+	//Search for sync word
+	for (; len >= 7; len--)
+	{
+		WORD sync = (WORD)BitRead(16, true);
+		if (sync == 0xAC40 || sync == 0xAC41)
+			break;
+
+		BitRead(8);
+	}
+
+	if (len < 7)
+		return false;
+
+	h.sync = (WORD)BitRead(16);
+	int iSize = BitRead(16);
+	if (iSize == 0xFFFF)
+		iSize = 3 + BitRead(24);
+	iSize += 4;
+
+	if (iSize > len)
+		return false;
+
+	//Parse AC-4 TOC
+	AC4Parser ac4 = AC4Parser(this);
+	AC4Parser::AC4DecodeContext ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	if (ac4.ac4_toc(&ctx) < 0)
+		return false;
+	
+	int presentation = FFMIN(ctx.target_presentation, FFMAX(0, ctx.nb_presentations - 1));
+	AC4Parser::SubstreamInfo* ssinfo = ctx.version == 2 ? &ctx.ssgroup[0].ssinfo : &ctx.pinfo[presentation].ssinfo;
+	h.nSamplesPerSec = ctx.fs_index ? 48000 : 44100;
+	h.nChannels = AC4Parser::channel_mode_nb_channels[ssinfo->channel_mode];
+	h.nBytesPerSec = (ctx.frame_len_base * 1000) / 8;
+
+	if (!pmt)
+		return(true);
+
+	WAVEFORMATEX wfe;
+	memset(&wfe, 0, sizeof(wfe));
+	wfe.nSamplesPerSec = h.nSamplesPerSec;
+	wfe.wFormatTag = WAVE_FORMAT_DOLBY_AC4;
+	wfe.nChannels = h.nChannels;
+	wfe.nAvgBytesPerSec = h.nBytesPerSec;
+	wfe.nBlockAlign = (WORD)(1536 * h.nBytesPerSec / h.nSamplesPerSec);
+
+	pmt->majortype = MEDIATYPE_Audio;
+	pmt->subtype = MEDIASUBTYPE_DOLBY_AC4;
 	pmt->formattype = FORMAT_WaveFormatEx;
 	pmt->SetFormat((BYTE*)&wfe, sizeof(wfe));
 

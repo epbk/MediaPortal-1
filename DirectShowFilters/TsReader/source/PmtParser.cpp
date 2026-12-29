@@ -74,6 +74,7 @@ void CPmtParser::OnNewSection(CSection& section)
 		int pointer = 12;
 		int len1 = section.section_length - (9 + program_info_length + 4);
 		int x;
+		DWORD identifier;
 		if (!m_isFound)
 		{
 			//LogDebug("got pmt:%x service id:%x", GetPid(), program_number);
@@ -381,7 +382,7 @@ void CPmtParser::OnNewSection(CSection& section)
 				}
 				if (indicator == DESCRIPTOR_DVB_SUBTITLING)
 				{
-					if (stream_type == SERVICE_TYPE_DVB_SUBTITLES2)
+					if (stream_type == SERVICE_TYPE_PRIVATE_DATA)
 					{
 						SubtitlePid pid;
 						pid.Pid = elementary_PID;
@@ -389,40 +390,52 @@ void CPmtParser::OnNewSection(CSection& section)
 						pid.Lang[1] = section.Data[pointer + 3];
 						pid.Lang[2] = section.Data[pointer + 4];
 						pid.Lang[3] = 0;
-						pid.SubtitleServiceType = SERVICE_TYPE_DVB_SUBTITLES2;
+						pid.SubtitleServiceType = SERVICE_TYPE_PRIVATE_DATA;
 						m_pidInfo.subtitlePids.push_back(pid);
 					}
 				}
 				if (indicator == DESCRIPTOR_REGISTRATION)
 				{
-					if (section.Data[pointer + 2] == 'H' &&
-						section.Data[pointer + 3] == 'D' &&
-						section.Data[pointer + 4] == 'M' &&
-						section.Data[pointer + 5] == 'V' &&
-						stream_type == SERVICE_TYPE_DCII_OR_LPCM)
+					identifier = (section.Data[pointer + 2] << 24) | (section.Data[pointer + 3] << 16)
+						| (section.Data[pointer + 4] << 8) | section.Data[pointer + 5];
+
+					if (identifier == DESCRIPTOR_REGISTRATION_HDMV && stream_type == SERVICE_TYPE_DCII_OR_LPCM)
+						lpcm_audio_found = true;
+
+					if (lpcm_audio_found ||
+						(identifier == DESCRIPTOR_REGISTRATION_AC4 && stream_type == SERVICE_TYPE_PRIVATE_DATA))
 					{
 						AudioPid pid;
 						pid.Pid = elementary_PID;
 						pid.AudioServiceType = stream_type;
+						pid.FormatIdentifier = identifier;
 						m_pidInfo.audioPids.push_back(pid);
-						lpcm_audio_found = true;
 					}
-					else if (section.Data[pointer + 2] == 'H' &&
-						section.Data[pointer + 3] == 'E' &&
-						section.Data[pointer + 4] == 'V' &&
-						section.Data[pointer + 5] == 'C' &&
-						stream_type == SERVICE_TYPE_PRIVATE_DATA)
+					else if (identifier == DESCRIPTOR_REGISTRATION_HEVC && stream_type == SERVICE_TYPE_PRIVATE_DATA)
 					{
 						//HEVC video (backward compatibility with old streams)
 						VideoPid pid;
 						pid.Pid = elementary_PID;
 						pid.VideoServiceType = SERVICE_TYPE_VIDEO_HEVC;
+						pid.FormatIdentifier = identifier;
 						if (!dvb_video_found) //Workaround for mis-detection of DC II streams...
 						{
 							m_pidInfo.videoPids.clear();
 						}
 						m_pidInfo.videoPids.push_back(pid);
 						dvb_video_found = true;
+					}
+				}
+				if (indicator == DESCRIPTOR_MPEGH)
+				{
+					if (len2 == 8 && stream_type == SERVICE_TYPE_MPEGH &&
+						section.Data[pointer + 1] == 6 && section.Data[pointer + 2] == MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO) //length & ext_tag
+					{
+						AudioPid pid;
+						pid.Pid = elementary_PID;
+						pid.AudioServiceType = stream_type;
+						pid.FormatIdentifier = MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO;
+						m_pidInfo.audioPids.push_back(pid);
 					}
 				}
 				len2 -= x;

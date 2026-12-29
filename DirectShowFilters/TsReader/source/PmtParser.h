@@ -46,8 +46,10 @@ using namespace std;
 #define SERVICE_TYPE_AUDIO_DTS_HD   0x85
 #define SERVICE_TYPE_AUDIO_DTS_HDMA 0x86 
 
-#define SERVICE_TYPE_DVB_SUBTITLES1 0x5
-#define SERVICE_TYPE_DVB_SUBTITLES2 0x6
+#define SERVICE_TYPE_PRIVATE_SECTION	0x5 //privately defined
+#define SERVICE_TYPE_PRIVATE_DATA	0x6 // privately defined (i.e., DVB subtitles/VBI ,AC-3, AC-4)
+
+#define SERVICE_TYPE_MPEGH		0x2d
 
 #define DESCRIPTOR_REGISTRATION     0x05
 #define DESCRIPTOR_VBI_TELETEXT     0x46
@@ -62,11 +64,25 @@ using namespace std;
 #define DESCRIPTOR_HEVC_VIDEO       0x38   
 #define DESCRIPTOR_DVB_DTS          0x7b
 
+#define DESCRIPTOR_MPEGH			0x3f
+
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO					0x08
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_CONFIG			0x09
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_SCENE			0x0A
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_TEXT_LABEL		0x0B
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_MULTI_STREAM	0x0C
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_DRC_LOUDNESS	0x0D
+#define MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO_COMMAND			0x0E
+
 //TsReader/MP player video stream IDs
 #define VIDEO_STREAM_TYPE_MPEG2 		1
 #define VIDEO_STREAM_TYPE_H264 			2
 #define VIDEO_STREAM_TYPE_HEVC 			3
 
+
+#define DESCRIPTOR_REGISTRATION_AC4 0x41432D34
+#define DESCRIPTOR_REGISTRATION_HDMV 0x48444D56
+#define DESCRIPTOR_REGISTRATION_HEVC 0x48455643
 
 class IPmtCallBack
 {
@@ -75,21 +91,21 @@ public:
   virtual void OnPidsReceived(const CPidTable& info)=0;
 };
 
-class CPmtParser: public  CSectionDecoder
+class CPmtParser : public  CSectionDecoder
 {
 public:
-  CPmtParser(void);
-  virtual     ~CPmtParser(void);
-  void        OnNewSection(CSection& section);
-  void        SetPmtCallBack(IPmtCallBack* callback);
-  bool        IsReady();
-  void        ClearReady();
-  CPidTable&  GetPidInfo();
+	CPmtParser(void);
+	virtual     ~CPmtParser(void);
+	void        OnNewSection(CSection& section);
+	void        SetPmtCallBack(IPmtCallBack* callback);
+	bool        IsReady();
+	void        ClearReady();
+	CPidTable& GetPidInfo();
 
 private:
-  int           m_pmtPid;
-  bool          m_isFound;
-  IPmtCallBack* m_pmtCallback;
-  CTsHeader     m_tsHeader;
-  CPidTable     m_pidInfo;  
+	int           m_pmtPid;
+	bool          m_isFound;
+	IPmtCallBack* m_pmtCallback;
+	CTsHeader     m_tsHeader;
+	CPidTable     m_pidInfo;
 };

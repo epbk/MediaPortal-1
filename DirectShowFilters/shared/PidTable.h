@@ -33,6 +33,7 @@ public:
     Pid=-1; 
     SubtitleServiceType=-1; 
     Lang[0]='U'; Lang[1]='N'; Lang[2]='K'; Lang[3]=0;
+    FormatIdentifier = -1;
   }
   
   bool operator ==(const SubtitlePid& other) const
@@ -53,6 +54,7 @@ public:
   WORD Pid;
   WORD SubtitleServiceType;
   BYTE Lang[4];
+  DWORD FormatIdentifier;
 };
 
 // This class used to store audio stream specific information
@@ -64,6 +66,7 @@ public:
     Pid=-1; 
     AudioServiceType=-1; 
     Lang[0]='U'; Lang[1]='N'; Lang[2]='K'; Lang[3]=0; Lang[4]=0; Lang[5]=0; Lang[6]=0;
+    FormatIdentifier = -1;
   }
   bool operator ==(const AudioPid& other) const
   {
@@ -87,6 +90,7 @@ public:
   WORD Pid;
   BYTE Lang[7];
   WORD AudioServiceType;
+  DWORD FormatIdentifier;
 };
 
 // This class used to store video stream specific information
@@ -96,6 +100,7 @@ public:
   VideoPid()
   {
     Pid=-1; VideoServiceType=-1; 
+    FormatIdentifier = -1;
   }
 
   bool operator ==(const VideoPid& other) const
@@ -113,6 +118,7 @@ public:
 
   WORD Pid;
   int VideoServiceType;
+  DWORD FormatIdentifier;
 };
 
 class TempPid
@@ -132,13 +138,20 @@ class CPidTable
 {
 public:
 
+    enum PidType
+    {
+        Video = 0,
+        Audio = 1,
+        Other = 2
+    };
+
   CPidTable();
   CPidTable(const CPidTable& pids);
   virtual ~CPidTable();
   void Reset();
 
   void LogPIDs();
-  LPCTSTR StreamFormatAsString(int streamType);
+  LPCTSTR StreamFormatAsString(int streamType, DWORD registration);
 
   bool HasTeletextPageInfo(int page); // do we have a TeletextServiceInfo entry for that page
 

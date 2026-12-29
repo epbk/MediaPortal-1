@@ -743,7 +743,8 @@ bool CDiskRecorder::IsStreamWanted(int stream_type)
 		stream_type == SERVICE_TYPE_AUDIO_MPEG2 ||
 		stream_type == SERVICE_TYPE_AUDIO_AC3 ||
 		stream_type == SERVICE_TYPE_AUDIO_E_AC3 ||
-		stream_type == SERVICE_TYPE_DVB_SUBTITLES2 ||
+		stream_type == SERVICE_TYPE_AUDIO_DD_PLUS ||
+		stream_type == SERVICE_TYPE_PRIVATE_DATA ||
 		stream_type == DESCRIPTOR_DVB_TELETEXT ||
 		stream_type == SERVICE_TYPE_AUDIO_AAC ||
 		stream_type == SERVICE_TYPE_AUDIO_LATM_AAC
@@ -761,7 +762,7 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 		++it;
 	}
 	//ITV HD workaround, this enables TSWriter to timeshift / record & avoids no audio/video found.
-	if (pidInfo.streamType == SERVICE_TYPE_DVB_SUBTITLES2 && pidInfo.logicalStreamType == 0xffffffff && pidInfo.elementaryPid == 0xd49)
+	if (pidInfo.streamType == SERVICE_TYPE_PRIVATE_DATA && pidInfo.logicalStreamType == 0xffffffff && pidInfo.elementaryPid == 0xd49)
 	{
 		pidInfo.streamType = SERVICE_TYPE_VIDEO_H264;
 		pidInfo.logicalStreamType = SERVICE_TYPE_VIDEO_H264;
@@ -783,8 +784,12 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 		memset(pi.rawDescriptorData, 0xFF, pi.rawDescriptorSize);
 		memcpy(pi.rawDescriptorData, pidInfo.rawDescriptorData, pi.rawDescriptorSize);
 		if (pidInfo.logicalStreamType == SERVICE_TYPE_AUDIO_AC3 || pidInfo.logicalStreamType == SERVICE_TYPE_AUDIO_E_AC3 
-			|| pidInfo.streamType == SERVICE_TYPE_AUDIO_MPEG1 || pidInfo.streamType == SERVICE_TYPE_AUDIO_MPEG2 
-			|| pidInfo.streamType == SERVICE_TYPE_AUDIO_AAC || pidInfo.streamType == SERVICE_TYPE_AUDIO_LATM_AAC)
+			|| pidInfo.logicalStreamType == SERVICE_TYPE_AUDIO_DD_PLUS
+			|| pidInfo.streamType == SERVICE_TYPE_AUDIO_MPEG1 || pidInfo.streamType == SERVICE_TYPE_AUDIO_MPEG2
+			|| pidInfo.streamType == SERVICE_TYPE_AUDIO_AAC || pidInfo.streamType == SERVICE_TYPE_AUDIO_LATM_AAC
+			|| (pidInfo.streamType == SERVICE_TYPE_PRIVATE_DATA && pidInfo.formatIdentifier == DESCRIPTOR_REGISTRATION_AC4)
+			|| (pidInfo.streamType == SERVICE_TYPE_MPEGH && pidInfo.formatIdentifier == MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO)
+			)
 		{
 			pi.fakePid = DR_FAKE_AUDIO_PID;
 			DR_FAKE_AUDIO_PID++;
@@ -816,7 +821,7 @@ void CDiskRecorder::AddStream(PidInfo2 pidInfo)
 			WriteLog("add teletext stream pid: 0x%x fake pid: 0x%x stream type: 0x%x logical type: 0x%x descriptor length: %d", 
 				pidInfo.elementaryPid, pi.fakePid, pidInfo.streamType, pidInfo.logicalStreamType, pidInfo.rawDescriptorSize);
 		}
-		else if (pidInfo.logicalStreamType == SERVICE_TYPE_DVB_SUBTITLES1 || pidInfo.logicalStreamType == SERVICE_TYPE_DVB_SUBTITLES2)
+		else if (pidInfo.logicalStreamType == SERVICE_TYPE_PRIVATE_SECTION || pidInfo.logicalStreamType == SERVICE_TYPE_PRIVATE_DATA)
 		{
 			pi.fakePid = DR_FAKE_SUBTITLE_PID;
 			DR_FAKE_SUBTITLE_PID++;
@@ -1058,7 +1063,10 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 
 				if (info.streamType == SERVICE_TYPE_AUDIO_MPEG1 || info.streamType == SERVICE_TYPE_AUDIO_MPEG2 
 					|| info.logicalStreamType == SERVICE_TYPE_AUDIO_AC3 || info.logicalStreamType == SERVICE_TYPE_AUDIO_E_AC3 
-					|| info.logicalStreamType == SERVICE_TYPE_AUDIO_AAC || info.logicalStreamType == SERVICE_TYPE_AUDIO_LATM_AAC)
+					|| info.logicalStreamType == SERVICE_TYPE_AUDIO_DD_PLUS
+					|| info.logicalStreamType == SERVICE_TYPE_AUDIO_AAC || info.logicalStreamType == SERVICE_TYPE_AUDIO_LATM_AAC
+					|| (info.streamType == SERVICE_TYPE_PRIVATE_DATA && info.formatIdentifier == DESCRIPTOR_REGISTRATION_AC4) //AC-4
+					|| (info.streamType == SERVICE_TYPE_MPEGH && info.formatIdentifier == MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO)) //MPEGH
 				{
 					//audio
 					if (!info.seenStart)
@@ -1076,7 +1084,7 @@ void CDiskRecorder::WriteTs(byte* tsPacket)
 					}
 				}
 
-				if (info.logicalStreamType == SERVICE_TYPE_DVB_SUBTITLES1 || info.streamType == SERVICE_TYPE_DVB_SUBTITLES2)
+				if (info.logicalStreamType == SERVICE_TYPE_PRIVATE_SECTION || info.streamType == SERVICE_TYPE_PRIVATE_DATA)
 				{
 					// subtitles
 					if (!info.seenStart)

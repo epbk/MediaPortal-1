@@ -24,6 +24,7 @@
 
 #include <atlbase.h>
 #include "PidTable.h"
+#include "BasePmtParser.h"
 
 // For more details for memory leak detection see the alloctracing.h header
 #include "..\alloctracing.h"
@@ -138,7 +139,7 @@ void CPidTable::LogPIDs()
   {
     LogDebug(" video    pid: %4x type: %s",
       videoPids[i].Pid, 
-      T2A(StreamFormatAsString(videoPids[i].VideoServiceType)));
+      T2A(StreamFormatAsString(videoPids[i].VideoServiceType, videoPids[i].FormatIdentifier)));
   }
 
   // Log all audio streams
@@ -147,7 +148,7 @@ void CPidTable::LogPIDs()
 	  LogDebug(" audio    pid: %4x language: %3s type: %s",
       audioPids[i].Pid, 
       audioPids[i].Lang,
-      T2A(StreamFormatAsString(audioPids[i].AudioServiceType)));
+      T2A(StreamFormatAsString(audioPids[i].AudioServiceType, audioPids[i].FormatIdentifier)));
   }
   
   // Log all subtitle streams
@@ -156,12 +157,12 @@ void CPidTable::LogPIDs()
 	  LogDebug(" Subtitle pid: %4x language: %3s type: %s",
       subtitlePids[i].Pid, 
       subtitlePids[i].Lang,
-      T2A(StreamFormatAsString(subtitlePids[i].SubtitleServiceType)));  
+      T2A(StreamFormatAsString(subtitlePids[i].SubtitleServiceType, subtitlePids[i].FormatIdentifier)));
   }  
 }
 
 
-LPCTSTR CPidTable::StreamFormatAsString(int streamType)
+LPCTSTR CPidTable::StreamFormatAsString(int streamType, DWORD registration)
 {
 	switch (streamType)
 	{
@@ -176,13 +177,15 @@ LPCTSTR CPidTable::StreamFormatAsString(int streamType)
 	case 0x05:
 		return _T("DVB subtitle 1");
 	case 0x06:
-		return _T("DVB subtitle 2");
+		return registration == DESCRIPTOR_REGISTRATION_AC4 ? _T("AC4") : _T("DVB subtitle 2");
 	case 0x10:
 		return _T("MPEG4");
 	case 0x1B:
 		return _T("H264");
 	case 0x24:
 		return _T("HEVC");
+	case 0x2d:
+		return _T("MPEGH");
 	case 0xEA:
 		return _T("VC1");
 	case 0x80:
@@ -199,6 +202,8 @@ LPCTSTR CPidTable::StreamFormatAsString(int streamType)
 		return _T("DTS-HD");
 	case 0x86:
 		return _T("DTS-HD Master Audio");
+	case 0x87:
+		return _T("EAC3");
   case 0x0f:
 		return _T("AAC");
 	case 0x11:

@@ -73,7 +73,7 @@ bool CPmtParser::DecodePmt(CSection sections, int& pcr_pid, bool& hasCaDescripto
 	int len2 = program_info_length;
 	int pointer = 12;
 	int len1 = section_length - (9 + program_info_length + 4);
-	int x;
+	int descriptor_size;
 
 	// loop 1
 	while (len2 > 0)
@@ -115,10 +115,11 @@ bool CPmtParser::DecodePmt(CSection sections, int& pcr_pid, bool& hasCaDescripto
 		pidInfo2.elementaryPid = elementary_PID;
 		pidInfo2.streamType = stream_type;
 		pidInfo2.rawDescriptorSize = ES_info_length;
-		if (pidInfo2.streamType != SERVICE_TYPE_DVB_SUBTITLES2)
+		pidInfo2.formatIdentifier = 0;
+		if (pidInfo2.streamType != SERVICE_TYPE_PRIVATE_DATA)
 			pidInfo2.logicalStreamType = stream_type;
 		//ITV HD workaround
-		if (pidInfo2.streamType == SERVICE_TYPE_DVB_SUBTITLES2 && program_number == 10510)
+		if (pidInfo2.streamType == SERVICE_TYPE_PRIVATE_DATA && program_number == 10510)
 		{
 			if (pidInfo2.logicalStreamType == 0xffffffff && pidInfo2.elementaryPid == 0xd49)
 			{
@@ -136,7 +137,7 @@ bool CPmtParser::DecodePmt(CSection sections, int& pcr_pid, bool& hasCaDescripto
 			return false;
 		}
 
-		if (pidInfo2.streamType == SERVICE_TYPE_DVB_SUBTITLES2)
+		if (pidInfo2.streamType == SERVICE_TYPE_PRIVATE_DATA)
 			pidInfo2.logicalStreamType = -1;
 		memset(pidInfo2.rawDescriptorData, 0xFF, ES_info_length);
 		memcpy(pidInfo2.rawDescriptorData, &section[pointer + 5], ES_info_length);
@@ -151,25 +152,39 @@ bool CPmtParser::DecodePmt(CSection sections, int& pcr_pid, bool& hasCaDescripto
 				LogDebug("pmt parser check2");
 				return false;
 			}
-			x = 0;
-			int indicator = section[pointer];
-			x = section[pointer + 1] + 2;
+			descriptor_size = 0;
+			int descriptor = section[pointer];
+			descriptor_size = section[pointer + 1] + 2;
 
-			if (indicator == DESCRIPTOR_DVB_AC3)
+			if (descriptor == DESCRIPTOR_DVB_AC3)
 				pidInfo2.logicalStreamType = SERVICE_TYPE_AUDIO_AC3;
-
-			if (indicator == DESCRIPTOR_DVB_E_AC3)
-				pidInfo2.logicalStreamType = SERVICE_TYPE_AUDIO_E_AC3;
-
-			if (indicator == DESCRIPTOR_DVB_TELETEXT)
+			else if (descriptor == DESCRIPTOR_DVB_E_AC3)
+				pidInfo2.logicalStreamType = SERVICE_TYPE_AUDIO_DD_PLUS;
+			else if (descriptor == DESCRIPTOR_DVB_TELETEXT)
 				pidInfo2.logicalStreamType = DESCRIPTOR_DVB_TELETEXT;
+			else if (descriptor == DESCRIPTOR_DVB_SUBTITLING && stream_type == SERVICE_TYPE_PRIVATE_DATA)
+				pidInfo2.logicalStreamType = SERVICE_TYPE_PRIVATE_DATA;
+			else if (descriptor == DESCRIPTOR_REGISTRATION && (len2 - descriptor_size) >= 0)
+			{
+				pidInfo2.formatIdentifier = (section[pointer + 2] << 24) | (section[pointer + 3] << 16)
+					| (section[pointer + 4] << 8) | section[pointer + 5];
 
-			if (indicator == DESCRIPTOR_DVB_SUBTITLING && stream_type == SERVICE_TYPE_DVB_SUBTITLES2)
-				pidInfo2.logicalStreamType = SERVICE_TYPE_DVB_SUBTITLES2;
+				if (pidInfo2.formatIdentifier == DESCRIPTOR_REGISTRATION_AC4)
+					pidInfo2.logicalStreamType = SERVICE_TYPE_PRIVATE_DATA;
+			}
+			else if (descriptor == DESCRIPTOR_MPEGH && stream_type == SERVICE_TYPE_MPEGH)
+			{
+				if (len2 == 8 && stream_type == SERVICE_TYPE_MPEGH &&
+					section[pointer + 1] == 6 && section[pointer + 2] == MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO) //length & ext_tag
+				{
+					pidInfo2.logicalStreamType = DESCRIPTOR_MPEGH;
+					pidInfo2.formatIdentifier = MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO;
+				}
+			}
 
-			len2 -= x;
-			len1 -= x;
-			pointer += x;
+			len2 -= descriptor_size;
+			len1 -= descriptor_size;
+			pointer += descriptor_size;
 		}
 		pidInfos.push_back(pidInfo2);
 	}

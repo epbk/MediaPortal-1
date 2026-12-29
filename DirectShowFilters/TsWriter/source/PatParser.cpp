@@ -208,7 +208,7 @@ void CPatParser::AnalyzePidInfo(vector<PidInfo2> pidInfo, int& hasVideo, int& ha
 	{
 		PidInfo2 info = *it;
 		//ITV HD workaround, this enables the channel to be scanned as a TV channel rather than a Radio channel
-		if (info.streamType == SERVICE_TYPE_DVB_SUBTITLES2 && info.logicalStreamType == 0xffffffff && info.elementaryPid == 0xd49)
+		if (info.streamType == SERVICE_TYPE_PRIVATE_DATA && info.logicalStreamType == 0xffffffff && info.elementaryPid == 0xd49)
 		{
 			info.streamType = SERVICE_TYPE_VIDEO_H264;
 			info.logicalStreamType = SERVICE_TYPE_VIDEO_H264;
@@ -217,7 +217,12 @@ void CPatParser::AnalyzePidInfo(vector<PidInfo2> pidInfo, int& hasVideo, int& ha
 		//end of workaround
 		if (info.logicalStreamType == SERVICE_TYPE_VIDEO_MPEG1 || info.logicalStreamType == SERVICE_TYPE_VIDEO_MPEG2 || info.logicalStreamType == SERVICE_TYPE_VIDEO_MPEG4 || info.logicalStreamType == SERVICE_TYPE_VIDEO_H264 || info.logicalStreamType == SERVICE_TYPE_VIDEO_MPEG2_DCII || info.logicalStreamType == SERVICE_TYPE_VIDEO_HEVC)
 			hasVideo = 1;
-		if (info.logicalStreamType == SERVICE_TYPE_AUDIO_MPEG1 || info.logicalStreamType == SERVICE_TYPE_AUDIO_MPEG2 || info.logicalStreamType == SERVICE_TYPE_AUDIO_AC3 || info.logicalStreamType == SERVICE_TYPE_AUDIO_E_AC3 || info.logicalStreamType == SERVICE_TYPE_AUDIO_AAC || info.logicalStreamType == SERVICE_TYPE_AUDIO_LATM_AAC)
+		if (info.logicalStreamType == SERVICE_TYPE_AUDIO_MPEG1 || info.logicalStreamType == SERVICE_TYPE_AUDIO_MPEG2
+			|| info.logicalStreamType == SERVICE_TYPE_AUDIO_AC3 || info.logicalStreamType == SERVICE_TYPE_AUDIO_E_AC3
+			|| info.logicalStreamType == SERVICE_TYPE_AUDIO_DD_PLUS
+			|| info.logicalStreamType == SERVICE_TYPE_AUDIO_AAC || info.logicalStreamType == SERVICE_TYPE_AUDIO_LATM_AAC
+			|| (info.streamType == SERVICE_TYPE_PRIVATE_DATA && info.formatIdentifier == DESCRIPTOR_REGISTRATION_AC4) //AC-4)
+			|| (info.streamType == SERVICE_TYPE_MPEGH && info.formatIdentifier == MPEGH_EXTENSION_DESCRIPTOR_3D_AUDIO)) //MPEGH_3D_AUDIO)
 			hasAudio = 1;
 		++it;
 	}

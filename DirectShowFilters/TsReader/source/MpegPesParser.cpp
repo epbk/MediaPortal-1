@@ -255,6 +255,23 @@ bool CMpegPesParser::ParseAudio(byte* audioPacket, int streamType, bool reset)
 				parsed = true;
 			}
 		}
+		case SERVICE_TYPE_PRIVATE_DATA:
+		{
+			//Check for AC-4
+			ac4hdr ac4;
+			__int64 framesize = hdrParser.GetSize();
+			if (hdrParser.Read(ac4, (int)framesize, &audPmt))
+			{
+				basicAudioInfo.sampleRate = ac4.nSamplesPerSec;
+				basicAudioInfo.channels = ac4.nChannels;
+				basicAudioInfo.aacObjectType = 0;
+				basicAudioInfo.streamType = streamType;
+				basicAudioInfo.bitrate = ac4.nBytesPerSec * 8;
+				basicAudioInfo.pmtValid = true;
+				basicAudioInfo.isValid = true;
+				parsed = true;
+			}
+		}
 		break;
 		}
 	}

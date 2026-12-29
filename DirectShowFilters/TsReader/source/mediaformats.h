@@ -220,6 +220,16 @@ static BYTE AC3AudioFormat [] = {
 	0x00, 0x00				//cbSize
 };
 
+static BYTE AC4AudioFormat[] = {
+	0xAC, 0x40,				//wFormatTag
+	0x06, 0x00,				//nChannels
+	0x80, 0xBB, 0x00, 0x00, //nSamplesPerSec
+	0xC0, 0x5D, 0x00, 0x00, //nAvgBytesPerSec
+	0x00, 0x03,				//nBlockAlign
+	0x00, 0x00,				//wBitsPerSample
+	0x00, 0x00				//cbSize
+};
+
 static BYTE AACRawAudioFormat2 [] = {
 	0xFF, 0x00,				//wFormatTag
 	0x02, 0x00,				//nChannels
@@ -337,6 +347,7 @@ typedef struct {
 #define WAVE_FORMAT_MP3 0x0055
 #define WAVE_FORMAT_AAC 0x00FF
 #define WAVE_FORMAT_DOLBY_AC3 0x2000
+#define WAVE_FORMAT_DOLBY_AC4 0xAC40
 #define WAVE_FORMAT_DVD_DTS 0x2001
 #define WAVE_FORMAT_PS2_PCM 0xF521
 #define WAVE_FORMAT_PS2_ADPCM 0xF522
@@ -363,6 +374,7 @@ static GUID MEDIASUBTYPE_LATM_AAC        = {0x000001ff, 0x0000, 0x0010, 0x80, 0x
 // 43564548-0000-0010-8000-00AA00389B71
 static GUID MEDIASUBTYPE_HEVC            = {0x43564548, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71};
 
+static GUID MEDIASUBTYPE_DOLBY_AC4       = FOURCCMap(MAKEFOURCC('A', 'C', '-', '4'));
 
 static inline unsigned short make_aac_config(DWORD srate, WORD chans)
 {
